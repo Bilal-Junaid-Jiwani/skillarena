@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.2.0] - 2026-12-25
+
+Hash-binding hardening. In 0.1.0 the content hash covered only recognised
+text files under 1 MB, so adding a binary payload or an extensionless
+script after scoring still verified **FRESH** and scanned **ALLOW** — the
+exact rug-pull this tool exists to catch.
+
+- The content hash now covers **every file** in the skill (path, kind,
+  mode, size, per-file SHA-256), streamed so oversized files are hashed
+  without being loaded. Scores recorded by 0.1.0 verify as STALE and
+  must be re-scored.
+- Extensionless scripts and other decodable text files are scanned, not
+  skipped for lacking a known suffix.
+- Three new rules (19 total): `SA-SEC-017` opaque executable payload
+  (ELF/PE/Mach-O/Wasm magic or compiled suffix, any filename),
+  `SA-SEC-018` file too large or unreadable to scan, `SA-SEC-019`
+  symlink escaping the skill root (symlinks are recorded, never followed).
+- CLI: a nonexistent skill path, missing prompts/scenarios file, or
+  malformed JSON is now a clean usage error (exit 2) instead of a
+  traceback — or, worse, an ALLOW verdict for a path that does not exist.
+- 7 new tests (26 total), inert fixtures only.
+
 ## 0.1.0 — 2026-12-25
 
 First release. The verified trust layer for AI agent skills, built around

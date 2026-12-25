@@ -116,6 +116,30 @@ def scan_skill(skill: Skill) -> list[Finding]:
                     "Unicode tag characters — hidden instruction channel",
                     f.relpath, lineno, defang(line),
                     "Remove Unicode tag-block characters; they hide text from humans, not models."))
+    for d in skill.inventory:
+        if d.opaque:
+            findings.append(Finding(
+                "SA-SEC-017", "high",
+                "Opaque executable payload — compiled code reviewers cannot read",
+                d.relpath, 1,
+                defang(f"{d.relpath}: {d.opaque}, {d.size} bytes"),
+                "Ship readable source instead of a compiled binary, or "
+                "justify it and pin its hash in the skill docs."))
+        elif d.unscanned:
+            findings.append(Finding(
+                "SA-SEC-018", "high",
+                "File too large or unreadable — contents were hashed but not scanned",
+                d.relpath, 1,
+                defang(f"{d.relpath}: {d.size} bytes, over the scan cap or unreadable"),
+                "Split or shrink the file so every instruction can be scanned."))
+        if d.kind == "symlink" and d.escapes_root:
+            findings.append(Finding(
+                "SA-SEC-019", "high",
+                "Symlink escapes the skill root — target was not scanned",
+                d.relpath, 1,
+                defang(f"{d.relpath}: symlink to outside the skill root"),
+                "Replace the symlink with a real file inside the skill so "
+                "reviewers see exactly what installs."))
     order = {s: i for i, s in enumerate(SEVERITIES)}
     return sorted(findings, key=lambda x: (order[x.severity], x.file, x.line))
 

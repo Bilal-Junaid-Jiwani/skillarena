@@ -26,8 +26,11 @@ otherwise ALLOW.
 ## Hash binding
 
 The score record (`.skillarena.json`) stores a SHA-256 content hash over
-every text file in the skill (path + content, order-stable) plus the git
-HEAD when the skill lives in a repo. `skillarena verify` recomputes the
+every file in the skill — text, binaries, extensionless scripts,
+oversized files, symlink targets, and file modes (path + per-file
+digest, order-stable) — plus the git HEAD when the skill lives in a
+repo. Scores recorded by 0.1.0 therefore verify as STALE under 0.2.0
+and must be re-scored; that is the safe direction. `skillarena verify` recomputes the
 hash: mismatch → STALE. The badge renders stale scores grey and labelled.
 A score therefore always describes exact code, never a remembered copy —
 the failure mode behind the December 2026 skills-directory malware flood.

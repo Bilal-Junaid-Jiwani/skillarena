@@ -20,8 +20,9 @@ changing the code minutes later. The audit was real. It just wasn't an
 audit of what got installed.
 
 Skill Arena binds the score to the exact code: every score carries a
-content hash (and git HEAD when available), and the badge turns **stale**
-the moment the skill changes. Open methodology, deterministic scoring, no
+content hash over **every file** in the skill — binaries, extensionless
+scripts, and oversized files included — plus git HEAD when available,
+and the badge turns **stale** the moment any of it changes. Open methodology, deterministic scoring, no
 vendor in the loop — the same skill scores the same on every machine,
 whether you run Claude Code, Codex, Cursor, or Gemini CLI.
 
@@ -48,7 +49,7 @@ moment the code changes.
 
 ## What it checks
 
-**Security scan (16 rules, static only — nothing is executed or fetched)**
+**Security scan (19 rules, static only — nothing is executed or fetched)**
 
 Prompt injection and instruction override · data exfiltration ·
 credential theft (`~/.ssh`, cloud keys, `.env`) · pipe-to-shell remote
@@ -57,7 +58,9 @@ auto-approve) · concealment and rug-pull instructions ("don't tell the
 user", silent updates) · obfuscated payload execution · reverse shells ·
 suspicious URLs (IP hosts, shorteners, webhook sinks) · hardcoded secrets ·
 browser/session theft · crypto-miner and seed-phrase patterns · hidden
-Unicode and Unicode tag-character smuggling.
+Unicode and Unicode tag-character smuggling · opaque compiled payloads
+(ELF/PE/Mach-O/Wasm, whatever the filename) · files too large to scan ·
+symlinks escaping the skill root.
 
 Every finding has a rule ID, severity, `file:line`, defanged evidence,
 and a fix hint. Exit codes make it a CI gate (`--fail-on high` default).
@@ -77,7 +80,7 @@ and no model judging its own vendor's skills.
 
 | Command | What it does |
 |---|---|
-| `skillarena scan PATH` | static security scan, 16 rules (`--format text\|json`, `--fail-on` threshold for CI) |
+| `skillarena scan PATH` | static security scan, 19 rules (`--format text\|json`, `--fail-on` threshold for CI) |
 | `skillarena score PATH [--write]` | 0–100 score (50 quality + 50 security), bound to content hash + git HEAD |
 | `skillarena verify PATH` | FRESH, STALE (exit 1), or UNSCORED against the stored score |
 | `skillarena badge PATH --out FILE` | README badge SVG + markdown; stale scores render grey |
@@ -136,7 +139,7 @@ instructions.
 Stdlib-only core, zero runtime dependencies, Python ≥ 3.10.
 
 ```bash
-PYTHONPATH=src python3 -m unittest discover -s tests   # 19 tests
+PYTHONPATH=src python3 -m unittest discover -s tests   # 26 tests
 PYTHONPATH=src python3 -m skillarena scan examples/bad-skill
 PYTHONPATH=src python3 -m skillarena score examples/good-skill
 ```

@@ -150,7 +150,14 @@ def main(argv: list[str] | None = None) -> int:
     s.set_defaults(fn=cmd_eval)
 
     args = p.parse_args(argv)
-    return args.fn(args)
+    try:
+        return args.fn(args)
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        # A missing skill/prompts/scenarios file or malformed JSON is a
+        # usage error (exit 2), never a traceback — and never a silent
+        # ALLOW from scanning a path that does not exist.
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
 
 
 if __name__ == "__main__":
