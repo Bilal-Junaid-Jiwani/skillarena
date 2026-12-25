@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="https://raw.githubusercontent.com/Bilal-Junaid-Jiwani/skillarena/main/docs/assets/img/logo.svg" width="96" height="96" alt="skillarena logo — a shield with a checkmark">
+  <img src="https://raw.githubusercontent.com/Bilal-Junaid-Jiwani/skillarena/main/docs/assets/img/logo.svg" width="96" height="96" alt="skillarena logo — an A formed as an arena gate with a green score bar">
 </p>
 
 # skillarena
