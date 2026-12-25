@@ -1,0 +1,29 @@
+# Changelog
+
+## 0.1.0 — 2026-12-25
+
+First release. The verified trust layer for AI agent skills, built around
+one idea: **a score must describe the exact code you would install.**
+
+- `skillarena scan` — static security scan (16 rules): prompt injection,
+  data exfiltration, credential theft, pipe-to-shell, permission bypass,
+  concealment/rug-pull instructions, obfuscated payloads, reverse shells,
+  suspicious URLs, hardcoded secrets, hidden Unicode and Unicode tag
+  smuggling. Findings carry rule ID, severity, file:line, defanged
+  evidence, and a fix hint. Verdicts: BLOCK / REVIEW / ALLOW. CI exit codes.
+- `skillarena score` — deterministic 0–100 score (50 quality rubric +
+  50 security), bound to a content hash and git HEAD when available.
+  `--write` records `.skillarena.json`.
+- `skillarena verify` — reports FRESH or STALE; a score whose code changed
+  no longer describes the skill.
+- `skillarena badge` — README badge SVG + markdown; stale scores render
+  grey and say "stale".
+- `skillarena trigger` — multilingual (en/zh/ur/…) trigger-coverage check
+  against sample prompts, no LLM required.
+- `skillarena eval` — paired with/without-skill ablation runner with
+  deterministic assertion grading, pass^k, and an offline fake runner;
+  `--runner-cmd` plugs in any agent CLI.
+- `skills/skill-guard` — a standalone agent skill that teaches any agent
+  to check a skill for malicious code before installing it.
+- Stdlib-only core, zero runtime dependencies, nothing executed or fetched
+  during a scan.

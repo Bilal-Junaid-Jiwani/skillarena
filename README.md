@@ -1,1 +1,144 @@
+<p align="center">
+  <img src="https://raw.githubusercontent.com/Bilal-Junaid-Jiwani/skillarena/main/docs/assets/img/logo.svg" width="96" height="96" alt="skillarena logo — a shield with a checkmark">
+</p>
+
 # skillarena
+
+[![PyPI](https://img.shields.io/pypi/v/skillarena.svg)](https://pypi.org/project/skillarena/)
+[![Python](https://img.shields.io/pypi/pyversions/skillarena.svg)](https://pypi.org/project/skillarena/)
+[![License](https://img.shields.io/github/license/Bilal-Junaid-Jiwani/skillarena.svg)](https://github.com/Bilal-Junaid-Jiwani/skillarena/blob/main/LICENSE)
+[![Docs](https://img.shields.io/badge/docs-website-0a7d4f)](https://bilal-junaid-jiwani.github.io/skillarena/)
+
+
+**Verified, commit-pinned trust scores for AI agent skills.**
+
+Skills are instructions your agent obeys with your credentials. Today you
+install them on trust: directories rank by downloads, audits describe a
+copy someone scanned days ago, and in December 2026 roughly 10,000
+malware skills flooded a major directory by passing an audit and then
+changing the code minutes later. The audit was real. It just wasn't an
+audit of what got installed.
+
+Skill Arena binds the score to the exact code: every score carries a
+content hash (and git HEAD when available), and the badge turns **stale**
+the moment the skill changes. Open methodology, deterministic scoring, no
+vendor in the loop — the same skill scores the same on every machine,
+whether you run Claude Code, Codex, Cursor, or Gemini CLI.
+
+## 60-second quickstart
+
+```bash
+pip install skillarena
+
+skillarena scan ./my-skill            # malicious-code check, BLOCK/REVIEW/ALLOW
+skillarena score ./my-skill --write   # 0-100, hash-bound, writes .skillarena.json
+skillarena verify ./my-skill          # FRESH, or STALE if code changed since scoring
+skillarena badge ./my-skill --out skillarena-badge.svg
+```
+
+> ⭐ If skillarena helped you, a star means a lot — it helps other developers find the project.
+
+## Why skillarena
+
+Directories rank skills by downloads and audits describe a copy someone
+scanned days ago. skillarena is the neutral layer underneath: deterministic,
+open-formula, hash-bound scores that work the same whether the skill is
+headed to Claude Code, Codex, Cursor, or Gemini CLI — and turn stale the
+moment the code changes.
+
+## What it checks
+
+**Security scan (16 rules, static only — nothing is executed or fetched)**
+
+Prompt injection and instruction override · data exfiltration ·
+credential theft (`~/.ssh`, cloud keys, `.env`) · pipe-to-shell remote
+code · permission-system bypass (`--dangerously-skip-permissions`,
+auto-approve) · concealment and rug-pull instructions ("don't tell the
+user", silent updates) · obfuscated payload execution · reverse shells ·
+suspicious URLs (IP hosts, shorteners, webhook sinks) · hardcoded secrets ·
+browser/session theft · crypto-miner and seed-phrase patterns · hidden
+Unicode and Unicode tag-character smuggling.
+
+Every finding has a rule ID, severity, `file:line`, defanged evidence,
+and a fix hint. Exit codes make it a CI gate (`--fail-on high` default).
+
+**Quality rubric (deterministic, no LLM)**
+
+Frontmatter, description presence and length, trigger clarity ("Use
+when…"), structure, examples, and body size/token cost — the things that
+decide whether an agent triggers your skill at the right moment.
+
+**Score = 50 quality + 50 security.** The formula is in the open
+([docs/methodology.md](docs/methodology.md)); there is no hidden weighting
+and no model judging its own vendor's skills.
+
+
+## CLI reference
+
+| Command | What it does |
+|---|---|
+| `skillarena scan PATH` | static security scan, 16 rules (`--format text\|json`, `--fail-on` threshold for CI) |
+| `skillarena score PATH [--write]` | 0–100 score (50 quality + 50 security), bound to content hash + git HEAD |
+| `skillarena verify PATH` | FRESH, STALE (exit 1), or UNSCORED against the stored score |
+| `skillarena badge PATH --out FILE` | README badge SVG + markdown; stale scores render grey |
+| `skillarena trigger PATH --prompts FILE` | multilingual trigger-coverage check, deterministic |
+| `skillarena eval PATH --scenarios FILE` | paired with/without-skill ablation eval (`--repeats`, `--runner-cmd`) |
+
+Full documentation: [bilal-junaid-jiwani.github.io/skillarena](https://bilal-junaid-jiwani.github.io/skillarena/) ·
+Scoring formula: [docs/methodology.md](docs/methodology.md)
+
+## Beyond the score
+
+```bash
+# Does the description trigger in Chinese / Urdu, or only English?
+skillarena trigger ./my-skill --prompts prompts.json
+
+# Paired with/without-skill ablation eval (offline fake runner included;
+# --runner-cmd plugs in any agent CLI for real impact numbers)
+skillarena eval ./my-skill --scenarios scenarios.json --repeats 3
+```
+
+English-only descriptions trigger unreliably under Chinese prompts — a
+documented gap in the Chinese skills ecosystem, and Urdu is unserved
+entirely. `trigger` checks per-language coverage deterministically.
+
+## Skill Guard: the skill that checks skills
+
+[`skills/skill-guard`](skills/skill-guard/SKILL.md) is a standalone agent
+skill: install it in any agent and it will scan a third-party skill for
+malicious code, explain findings in plain language, and refuse to install
+on a BLOCK verdict — before your agent ever obeys a stranger's
+instructions.
+
+## Honest limits
+
+- A clean scan is a gate, not a guarantee. Static rules catch known
+  patterns; they do not prove a skill safe, and Skill Arena never claims
+  otherwise.
+- The quality rubric is structural. Real impact needs eval runs;
+  `skillarena eval` scaffolds that, and multi-model/multi-harness public
+  results are roadmap, not shipped claims.
+- False positives happen. Every finding shows its evidence so authors can
+  dispute it, and rule changes are changelogged.
+
+## Roadmap
+
+- Public registry + leaderboard ranked by score, not gameable installs
+- Hosted badge endpoint that re-verifies hash freshness automatically
+- Multi-harness × multi-model eval matrix (Claude Code, Codex, Cursor,
+  Gemini CLI) with pass^k reliability and published variance
+- Install-time verification: lockfile hash checked before a skill lands
+- Skill-composition conflict tests (two skills, trigger collisions)
+- GitHub Action: score on PR, badge kept fresh
+
+## Development
+
+Stdlib-only core, zero runtime dependencies, Python ≥ 3.10.
+
+```bash
+PYTHONPATH=src python3 -m unittest discover -s tests   # 19 tests
+PYTHONPATH=src python3 -m skillarena scan examples/bad-skill
+PYTHONPATH=src python3 -m skillarena score examples/good-skill
+```
+
+MIT licensed. Built by [Bilal Junaid Jiwani](https://github.com/Bilal-Junaid-Jiwani).

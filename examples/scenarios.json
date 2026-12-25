@@ -1,0 +1,1 @@
+[{"assertions":["changelog","csv export"],"name":"grouped-changelog","prompt":"Write release notes from these commits"},{"assertions":["never invent"],"name":"no-invented-changes","prompt":"Write release notes, do not invent changes"}]

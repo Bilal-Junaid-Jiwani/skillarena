@@ -1,0 +1,40 @@
+# Scoring methodology (open)
+
+Skill Arena's score is deterministic: same skill, same score, any machine,
+no LLM in the loop. If you disagree with a weight, you can point at the
+exact line — that is the point.
+
+## Total: 100 = 50 quality + 50 security
+
+### Quality (50)
+
+| Check | Points | Rule |
+|---|---|---|
+| Frontmatter name | 5 | `name` present |
+| Description | 10 | present; 4 if <40 chars, 6 if >1024 (spec limit) |
+| Trigger clarity | 10 | description contains a "use when"-style trigger phrase |
+| Structure | 8 | 2 per heading, capped |
+| Examples | 7 | example/code block present |
+| Body size | 10 | 50–3000 words full marks; thin or bloated bodies lose points (token cost) |
+
+### Security (50)
+
+Start at 50, subtract per finding: critical −25, high −10, medium −4,
+low −1, floor 0. Verdict: any critical → BLOCK, any high → REVIEW,
+otherwise ALLOW.
+
+## Hash binding
+
+The score record (`.skillarena.json`) stores a SHA-256 content hash over
+every text file in the skill (path + content, order-stable) plus the git
+HEAD when the skill lives in a repo. `skillarena verify` recomputes the
+hash: mismatch → STALE. The badge renders stale scores grey and labelled.
+A score therefore always describes exact code, never a remembered copy —
+the failure mode behind the December 2026 skills-directory malware flood.
+
+## What the score is not
+
+- Not a safety guarantee: static analysis catches known patterns only.
+- Not an impact measure: with/without-skill eval delta is reported
+  separately by `skillarena eval` and never blended into the 0–100.
+- Not vendor-tuned: no model judges, no per-vendor adjustments.

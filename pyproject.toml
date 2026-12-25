@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "skillarena"
+version = "0.1.0"
+description = "Verified, commit-pinned trust scores for AI agent skills — security scan, quality rubric, stale-aware badge, multilingual trigger tests, ablation evals."
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.10"
+authors = [{ name = "Bilal Junaid Jiwani" }]
+keywords = ["agent-skills", "claude-code", "codex", "cursor", "security", "eval", "mcp"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Topic :: Security",
+    "Topic :: Software Development :: Testing",
+]
+dependencies = []
+
+[project.scripts]
+skillarena = "skillarena.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/Bilal-Junaid-Jiwani/skillarena"
+Repository = "https://github.com/Bilal-Junaid-Jiwani/skillarena"
+
+[tool.setuptools.packages.find]
+where = ["src"]

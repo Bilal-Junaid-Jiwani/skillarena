@@ -1,0 +1,27 @@
+name: Install check
+# Release gate: build the artifact, install the wheel in a clean venv,
+# assert the import comes from site-packages, run a real command.
+# A red install-check on a release tag means do NOT upload to PyPI.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+jobs:
+  install-check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Build wheel
+        run: |
+          python3 -m pip install --upgrade pip build
+          python3 -m build --wheel
+      - name: Install in clean venv and run
+        run: |
+          python3 -m venv /tmp/venv
+          /tmp/venv/bin/pip install dist/*.whl
+          /tmp/venv/bin/python -c "import skillarena, sys; assert 'site-packages' in skillarena.__file__, skillarena.__file__; print(skillarena.__version__)"
+          /tmp/venv/bin/skillarena score examples/good-skill
+          /tmp/venv/bin/skillarena scan examples/good-skill
