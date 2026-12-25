@@ -16,7 +16,7 @@
 <body>
 <nav><div class="wrap">
   <a class="brand" href="index.html"><img src="assets/logo.svg" alt="">skillarena</a>
-  <span class="ver">v0.1.0</span>
+  <span class="ver">v0.2.0</span>
   <div class="links">
     <a href="#how">How it works</a>
     <a href="#scan">Security scan</a>
@@ -58,7 +58,7 @@ changelog-writer: <span class="c-ok">100/100</span> verdict <span class="c-ok">A
 </div></header>
 
 <div class="proof"><div class="wrap">
-  <div><b>16</b><span>static security rules</span></div>
+  <div><b>19</b><span>static security rules</span></div>
   <div><b>0</b><span>runtime dependencies</span></div>
   <div><b>50 + 50</b><span>quality and security, open formula</span></div>
   <div><b>MIT</b><span>Python ≥ 3.10, runs offline</span></div>
@@ -73,7 +73,7 @@ changelog-writer: <span class="c-ok">100/100</span> verdict <span class="c-ok">A
     <div class="card"><span class="n">02</span><h3>Score</h3>
       <p><code>skillarena score ./my-skill --write</code> combines a deterministic quality rubric with the security result, then records the content hash and git HEAD the score describes.</p></div>
     <div class="card"><span class="n">03</span><h3>Verify</h3>
-      <p><code>skillarena verify ./my-skill</code> reports FRESH or STALE. One changed byte after scoring and the score no longer describes the skill. The badge turns grey and says so.</p></div>
+      <p><code>skillarena verify ./my-skill</code> reports FRESH or STALE. The hash covers every file — binaries and extensionless scripts included — so one changed byte after scoring and the score no longer describes the skill. The badge turns grey and says so.</p></div>
   </div>
 </div></section>
 
@@ -110,7 +110,7 @@ changelog-writer: <span class="c-ok">100/100</span> verdict <span class="c-ok">A
 
 <section style="padding-top:0"><div class="wrap">
   <h2>Beyond the score</h2>
-  <p class="lede">Two more checks ship in 0.1.0, both deterministic and offline.</p>
+  <p class="lede">Two more checks ship alongside, both deterministic and offline.</p>
   <div class="steps" style="grid-template-columns:repeat(2,1fr)">
     <div class="card"><h3 style="margin-top:0">Multilingual trigger tests</h3>
       <p>English-only descriptions trigger unreliably under Chinese prompts, and Urdu is unserved entirely. <code>skillarena trigger</code> measures per-language coverage against your sample prompts. No LLM required.</p></div>
@@ -146,7 +146,7 @@ changelog-writer: <span class="c-ok">100/100</span> verdict <span class="c-ok">A
 </div></section>
 
 <footer><div class="wrap">
-  <span>skillarena v0.1.0 · MIT License · Built by Bilal Junaid Jiwani</span>
+  <span>skillarena v0.2.0 · MIT License · Built by Bilal Junaid Jiwani</span>
   <div class="links">
     <a href="docs.html">Docs</a><a href="methodology.html">Methodology</a>
     <a href="https://pypi.org/project/skillarena/">PyPI</a>

@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="assets/style.css"></head><body>
 <nav><div class="wrap">
 <a class="brand" href="index.html"><img src="assets/logo.svg" alt="">skillarena</a>
-<span class="ver">v0.1.0</span>
+<span class="ver">v0.2.0</span>
 <div class="links"><a href="index.html">Home</a><a href="docs.html">Docs</a>
 <a href="methodology.html">Methodology</a>
 <a class="keep" href="https://github.com/Bilal-Junaid-Jiwani/skillarena">GitHub</a></div>
@@ -26,7 +26,7 @@ skillarena verify ./my-skill           # FRESH, or STALE if code changed
 skillarena badge ./my-skill --out skillarena-badge.svg</code></pre>
 <h2>CLI reference</h2>
 <table><tr><th>Command</th><th>What it does</th></tr>
-<tr><td><code>scan PATH</code></td><td>Static security scan, 16 rules. Flags: <code>--format text|json</code>, <code>--fail-on critical|high|medium|low</code> (default high). Exit 1 when a finding meets the threshold, so it works as a CI gate.</td></tr>
+<tr><td><code>scan PATH</code></td><td>Static security scan, 19 rules. Flags: <code>--format text|json</code>, <code>--fail-on critical|high|medium|low</code> (default high). Exit 1 when a finding meets the threshold, so it works as a CI gate; exit 2 on a missing path or malformed input file.</td></tr>
 <tr><td><code>score PATH [--write]</code></td><td>Deterministic 0–100 score: 50 quality rubric + 50 security. <code>--write</code> records <code>.skillarena.json</code> with the content hash and git HEAD.</td></tr>
 <tr><td><code>verify PATH</code></td><td>Recompute the hash and compare with the stored score. FRESH, STALE (exit 1), or UNSCORED.</td></tr>
 <tr><td><code>badge PATH --out FILE</code></td><td>Write a README badge SVG and print the markdown to paste. Stale scores render grey and labelled stale.</td></tr>
@@ -34,7 +34,7 @@ skillarena badge ./my-skill --out skillarena-badge.svg</code></pre>
 <tr><td><code>eval PATH --scenarios FILE</code></td><td>Paired with/without-skill ablation eval with deterministic assertion grading. <code>--repeats N</code> for pass^k, <code>--runner-cmd</code> to plug in any agent CLI.</td></tr>
 </table>
 <h2>Security scan</h2>
-<p>Sixteen static rules cover prompt injection and instruction override, data exfiltration, credential theft targets, pipe-to-shell remote code, permission-system bypass, concealment and rug-pull instructions, obfuscated payload execution, reverse shells, suspicious URLs, hardcoded secrets, browser and session theft, crypto-miner and seed-phrase patterns, and hidden Unicode including tag-character smuggling.</p>
+<p>Nineteen static rules cover prompt injection and instruction override, data exfiltration, credential theft targets, pipe-to-shell remote code, permission-system bypass, concealment and rug-pull instructions, obfuscated payload execution, reverse shells, suspicious URLs, hardcoded secrets, browser and session theft, crypto-miner and seed-phrase patterns, and hidden Unicode including tag-character smuggling, opaque compiled payloads (ELF/PE/Mach-O/Wasm under any filename), files too large to scan, and symlinks escaping the skill root. Extensionless scripts are scanned as text, and the content hash covers every file in the skill, not only recognised text.</p>
 <p>Every finding carries a rule ID, severity, <code>file:line</code>, defanged evidence and a fix hint. Verdicts: any critical finding is BLOCK, any high is REVIEW, otherwise ALLOW.</p>
 <div class="callout"><p>A clean scan is a gate, not a guarantee. Static rules catch known patterns; they do not prove a skill safe.</p></div>
 <h2>Skill Guard</h2>
@@ -53,7 +53,7 @@ skillarena badge ./my-skill --out skillarena-badge.svg</code></pre>
 <li>GitHub Action: score on PR, badge kept fresh</li>
 </ul>
 </main><footer><div class="wrap">
-<span>skillarena v0.1.0 · MIT License · Built by Bilal Junaid Jiwani</span>
+<span>skillarena v0.2.0 · MIT License · Built by Bilal Junaid Jiwani</span>
 <div class="links"><a href="index.html">Home</a><a href="docs.html">Docs</a>
 <a href="methodology.html">Methodology</a>
 <a href="https://pypi.org/project/skillarena/">PyPI</a>
