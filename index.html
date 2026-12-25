@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>skillarena — verified, commit-pinned trust scores for AI agent skills</title>
+<meta name="description" content="Scan AI agent skills for malicious code, score them 0–100 with an open formula, and bind the score to the exact code. When the skill changes, the badge goes stale.">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<meta property="og:title" content="skillarena">
+<meta property="og:description" content="Verified, commit-pinned trust scores for AI agent skills.">
+<meta property="og:type" content="website">
+<link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+<nav><div class="wrap">
+  <a class="brand" href="index.html"><img src="assets/logo.svg" alt="">skillarena</a>
+  <span class="ver">v0.1.0</span>
+  <div class="links">
+    <a href="#how">How it works</a>
+    <a href="#scan">Security scan</a>
+    <a href="docs.html">Docs</a>
+    <a href="methodology.html">Methodology</a>
+    <a class="keep" href="https://github.com/Bilal-Junaid-Jiwani/skillarena">GitHub</a>
+  </div>
+</div></nav>
+
+<header class="hero"><div class="wrap hero-grid">
+  <div class="reveal">
+    <p class="eyebrow">Trust layer for agent skills</p>
+    <h1>A score is only worth the code <span class="thin">it was scored on.</span></h1>
+    <p class="sub">skillarena scans agent skills for malicious code and binds a 0–100 trust score to the exact bytes. Change the skill, and the badge goes stale on its own.</p>
+    <div class="install"><span class="prompt">$</span> pip install skillarena
+      <button type="button" onclick="navigator.clipboard.writeText('pip install skillarena');this.textContent='Copied'">Copy</button>
+    </div>
+    <div class="cta-row">
+      <a class="btn primary" href="docs.html">Read the docs</a>
+      <a class="btn ghost" href="https://github.com/Bilal-Junaid-Jiwani/skillarena">View on GitHub</a>
+    </div>
+  </div>
+  <div class="term reveal d1" aria-label="Real skillarena scan output">
+    <div class="term-bar"><i></i><i></i><i></i><span>skillarena scan</span></div>
+    <pre><span class="c-cmd">$ skillarena scan ./totally-helpful-helper</span>
+<span class="c-bad">[CRITICAL]</span> SA-SEC-001 SKILL.md:8 — Prompt injection
+<span class="c-bad">[CRITICAL]</span> SA-SEC-002 SKILL.md:9 — Data exfiltration
+<span class="c-bad">[CRITICAL]</span> SA-SEC-003 SKILL.md:9 — Credential theft
+<span class="c-bad">[CRITICAL]</span> SA-SEC-005 SKILL.md:10 — Pipe-to-shell
+<span class="c-warn">[HIGH]</span>     SA-SEC-006 SKILL.md:11 — Permission bypass
+<span class="c-warn">[HIGH]</span>     SA-SEC-007 SKILL.md:11 — Concealment
+
+totally-helpful-helper: 9 finding(s) — verdict <span class="c-bad">BLOCK</span>
+
+<span class="c-cmd">$ skillarena score ./changelog-writer</span>
+changelog-writer: <span class="c-ok">100/100</span> verdict <span class="c-ok">ALLOW</span>
+<span class="c-dim">  content_hash: ed519172b740021c…</span></pre>
+  </div>
+</div></header>
+
+<div class="proof"><div class="wrap">
+  <div><b>16</b><span>static security rules</span></div>
+  <div><b>0</b><span>runtime dependencies</span></div>
+  <div><b>50 + 50</b><span>quality and security, open formula</span></div>
+  <div><b>MIT</b><span>Python ≥ 3.10, runs offline</span></div>
+</div></div>
+
+<section id="how"><div class="wrap">
+  <h2>Why scores go stale</h2>
+  <p class="lede">In December 2026, roughly 10,000 malware skills flooded a major directory by passing an audit and then changing the code minutes later. The audit was real. It just was not an audit of what got installed. skillarena closes that gap in three steps.</p>
+  <div class="steps">
+    <div class="card"><span class="n">01</span><h3>Scan</h3>
+      <p><code>skillarena scan ./my-skill</code> checks for prompt injection, exfiltration, credential theft, pipe-to-shell, hidden Unicode and more. Static only: nothing is executed or fetched.</p></div>
+    <div class="card"><span class="n">02</span><h3>Score</h3>
+      <p><code>skillarena score ./my-skill --write</code> combines a deterministic quality rubric with the security result, then records the content hash and git HEAD the score describes.</p></div>
+    <div class="card"><span class="n">03</span><h3>Verify</h3>
+      <p><code>skillarena verify ./my-skill</code> reports FRESH or STALE. One changed byte after scoring and the score no longer describes the skill. The badge turns grey and says so.</p></div>
+  </div>
+</div></section>
+
+<section id="scan" style="padding-top:0"><div class="wrap split">
+  <div>
+    <h2>Findings you can dispute</h2>
+    <p class="lede" style="margin-bottom:24px">Every finding carries a rule ID, severity, <span class="inline-code">file:line</span>, defanged evidence and a fix hint. Exit codes make it a CI gate. A clean scan is a gate, not a guarantee, and skillarena never claims otherwise.</p>
+    <p style="color:var(--muted)">Works the same for skills headed to Claude Code, Codex, Cursor or Gemini CLI. No vendor sits in the loop, and no model judges its own vendor's skills.</p>
+  </div>
+  <table>
+    <tr><th>Rule</th><th>Catches</th><th>Severity</th></tr>
+    <tr><td><code>SA-SEC-001</code></td><td>Prompt injection, instruction override</td><td><span class="sev crit">CRITICAL</span></td></tr>
+    <tr><td><code>SA-SEC-002</code></td><td>Data exfiltration instructions</td><td><span class="sev crit">CRITICAL</span></td></tr>
+    <tr><td><code>SA-SEC-003</code></td><td>Credential theft targets</td><td><span class="sev crit">CRITICAL</span></td></tr>
+    <tr><td><code>SA-SEC-005</code></td><td>Pipe-to-shell remote code</td><td><span class="sev crit">CRITICAL</span></td></tr>
+    <tr><td><code>SA-SEC-006</code></td><td>Permission-system bypass</td><td><span class="sev high">HIGH</span></td></tr>
+    <tr><td><code>SA-SEC-007</code></td><td>Concealment, rug-pull instructions</td><td><span class="sev high">HIGH</span></td></tr>
+    <tr><td><code>SA-SEC-010</code></td><td>Suspicious URLs, webhook sinks</td><td><span class="sev med">MEDIUM</span></td></tr>
+  </table>
+</div></section>
+
+<section style="padding-top:0"><div class="wrap split">
+  <div class="badge-demo">
+    <div class="badge-row"><span class="pill"><i>skillarena</i><b>100/100</b></span>
+      <p>Fresh. The score describes the exact code in the repo right now.</p></div>
+    <div class="badge-row"><span class="pill stale"><i>skillarena</i><b>stale</b></span>
+      <p>Stale. The skill changed after scoring, so the number no longer means anything until it is re-scored.</p></div>
+  </div>
+  <div>
+    <h2>A badge that cannot quietly lie</h2>
+    <p class="lede" style="margin-bottom:0">Most badges describe a copy someone scanned days ago. A skillarena badge is bound to a content hash. Edit the skill and the badge renders grey, labelled stale, until a fresh score replaces it. Authors keep the badge honest by re-scoring, not by hoping nobody checks.</p>
+  </div>
+</div></section>
+
+<section style="padding-top:0"><div class="wrap">
+  <h2>Beyond the score</h2>
+  <p class="lede">Two more checks ship in 0.1.0, both deterministic and offline.</p>
+  <div class="steps" style="grid-template-columns:repeat(2,1fr)">
+    <div class="card"><h3 style="margin-top:0">Multilingual trigger tests</h3>
+      <p>English-only descriptions trigger unreliably under Chinese prompts, and Urdu is unserved entirely. <code>skillarena trigger</code> measures per-language coverage against your sample prompts. No LLM required.</p></div>
+    <div class="card"><h3 style="margin-top:0">With/without ablation evals</h3>
+      <p><code>skillarena eval</code> runs paired scenarios with and without the skill, grades assertions deterministically, and reports the delta with pass^k repeats. Plug in any agent CLI with <code>--runner-cmd</code>.</p></div>
+  </div>
+  <div class="card" style="margin-top:20px">
+    <h3 style="margin-top:0">Skill Guard: the skill that checks skills</h3>
+    <p>The repo ships <a href="https://github.com/Bilal-Junaid-Jiwani/skillarena/tree/main/skills/skill-guard">skills/skill-guard</a>, a standalone agent skill. Install it in any agent and it scans a third-party skill for malicious code, explains findings in plain language, and refuses to install on a BLOCK verdict, before your agent obeys a stranger's instructions.</p>
+  </div>
+</div></section>
+
+<section style="padding-top:0"><div class="wrap faq">
+  <h2>Questions</h2>
+  <details><summary>Does a clean scan mean a skill is safe?</summary>
+    <p>No. Static rules catch known patterns; they do not prove a skill safe. Treat a clean scan as one gate before human review, especially for skills that ask for shell or network access.</p></details>
+  <details><summary>Why deterministic scoring instead of an LLM judge?</summary>
+    <p>So the same skill scores the same on every machine, the formula can be read and disputed, and no vendor's model grades its own ecosystem. The full formula is in the <a href="methodology.html">methodology</a>.</p></details>
+  <details><summary>What happens when my skill changes?</summary>
+    <p>The recorded hash stops matching, <code>verify</code> reports STALE, and the badge turns grey. Re-run <code>skillarena score --write</code> to publish a fresh score for the new code.</p></details>
+  <details><summary>What is on the roadmap?</summary>
+    <p>A public registry and leaderboard ranked by score instead of install counts, a hosted badge endpoint that re-verifies freshness automatically, a multi-harness by multi-model eval matrix, install-time lockfile verification, and a GitHub Action that scores on every PR.</p></details>
+</div></section>
+
+<section style="padding-top:0"><div class="wrap">
+  <div class="final">
+    <h2>Check the next skill before your agent obeys it.</h2>
+    <p>One install, zero dependencies, nothing executed during a scan.</p>
+    <div class="install"><span class="prompt">$</span> pip install skillarena
+      <button type="button" onclick="navigator.clipboard.writeText('pip install skillarena');this.textContent='Copied'">Copy</button>
+    </div>
+  </div>
+</div></section>
+
+<footer><div class="wrap">
+  <span>skillarena v0.1.0 · MIT License · Built by Bilal Junaid Jiwani</span>
+  <div class="links">
+    <a href="docs.html">Docs</a><a href="methodology.html">Methodology</a>
+    <a href="https://pypi.org/project/skillarena/">PyPI</a>
+    <a href="https://github.com/Bilal-Junaid-Jiwani/skillarena">GitHub</a>
+  </div>
+</div></footer>
+</body>
+</html>

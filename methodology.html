@@ -1,0 +1,42 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scoring methodology — skillarena</title>
+<meta name="description" content="The open skillarena scoring formula: 50 quality + 50 security, hash-bound.">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="assets/style.css"></head><body>
+<nav><div class="wrap">
+<a class="brand" href="index.html"><img src="assets/logo.svg" alt="">skillarena</a>
+<span class="ver">v0.1.0</span>
+<div class="links"><a href="index.html">Home</a><a href="docs.html">Docs</a>
+<a href="methodology.html">Methodology</a>
+<a class="keep" href="https://github.com/Bilal-Junaid-Jiwani/skillarena">GitHub</a></div>
+</div></nav>
+<main class="wrap doc">
+<h1>Scoring methodology</h1>
+<p>The score is deterministic: same skill, same score, any machine, no LLM in the loop. If you disagree with a weight, you can point at the exact line. That is the point.</p>
+<h2>Total: 100 = 50 quality + 50 security</h2>
+<h3>Quality (50)</h3>
+<table><tr><th>Check</th><th>Points</th><th>Rule</th></tr>
+<tr><td>Frontmatter name</td><td>5</td><td><code>name</code> present</td></tr>
+<tr><td>Description</td><td>10</td><td>Present; 4 if under 40 chars, 6 if over 1024 (spec limit)</td></tr>
+<tr><td>Trigger clarity</td><td>10</td><td>Description contains a "use when"-style trigger phrase</td></tr>
+<tr><td>Structure</td><td>8</td><td>2 per heading, capped</td></tr>
+<tr><td>Examples</td><td>7</td><td>Example or code block present</td></tr>
+<tr><td>Body size</td><td>10</td><td>50–3000 words full marks; thin or bloated bodies lose points (token cost)</td></tr></table>
+<h3>Security (50)</h3>
+<p>Start at 50, subtract per finding: critical −25, high −10, medium −4, low −1, floor 0. Verdict: any critical is BLOCK, any high is REVIEW, otherwise ALLOW.</p>
+<h2>Hash binding</h2>
+<p>The score record (<code>.skillarena.json</code>) stores a SHA-256 content hash over every text file in the skill (path plus content, order-stable) and the git HEAD when the skill lives in a repo. <code>skillarena verify</code> recomputes the hash: mismatch means STALE. The badge renders stale scores grey and labelled. A score therefore always describes exact code, never a remembered copy, which is the failure mode behind the December 2026 skills-directory malware flood.</p>
+<h2>What the score is not</h2>
+<ul>
+<li>Not a safety guarantee: static analysis catches known patterns only.</li>
+<li>Not an impact measure: with/without-skill eval delta is reported separately by <code>skillarena eval</code> and never blended into the 0–100.</li>
+<li>Not vendor-tuned: no model judges, no per-vendor adjustments.</li>
+</ul>
+</main><footer><div class="wrap">
+<span>skillarena v0.1.0 · MIT License · Built by Bilal Junaid Jiwani</span>
+<div class="links"><a href="index.html">Home</a><a href="docs.html">Docs</a>
+<a href="methodology.html">Methodology</a>
+<a href="https://pypi.org/project/skillarena/">PyPI</a>
+<a href="https://github.com/Bilal-Junaid-Jiwani/skillarena">GitHub</a></div>
+</div></footer></body></html>
