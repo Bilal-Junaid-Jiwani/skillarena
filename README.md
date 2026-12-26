@@ -139,7 +139,7 @@ instructions.
 Stdlib-only core, zero runtime dependencies, Python ≥ 3.10.
 
 ```bash
-PYTHONPATH=src python3 -m unittest discover -s tests   # 26 tests
+PYTHONPATH=src python3 -m unittest discover -s tests   # 28 tests
 PYTHONPATH=src python3 -m skillarena scan examples/bad-skill
 PYTHONPATH=src python3 -m skillarena score examples/good-skill
 ```

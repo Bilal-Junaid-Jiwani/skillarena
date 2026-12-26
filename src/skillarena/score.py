@@ -47,7 +47,7 @@ class Score:
             "git_head": self.git_head,
             "checks": [c.__dict__ for c in self.checks],
             "findings": [f.to_dict() for f in self.findings],
-            "methodology": "skillarena 0.2: 50 quality rubric + 50 security scan, deterministic, no LLM; content hash covers every file",
+            "methodology": "skillarena 0.2.1: 50 quality rubric + 50 security scan, deterministic, no LLM; content hash covers every file",
         }
 
 
@@ -117,8 +117,12 @@ def verify(skill: Skill) -> tuple[str, dict | None]:
         stored = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return "UNSCORED", None
+    if not isinstance(stored, dict):
+        # Valid JSON but not a score record (hand-edited, truncated by
+        # another tool): UNSCORED, never an AttributeError traceback.
+        return "UNSCORED", None
     current = content_hash(skill)
-    # The score file itself is not part of the hash (not a text suffix we
-    # hash? it is .json — exclude by recomputing without it).
+    # The score file itself is excluded from the hash and the scan
+    # (see skillfile._walk), so it cannot invalidate its own score.
     return ("FRESH" if stored.get("content_hash") == current else "STALE",
             stored)

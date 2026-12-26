@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.2.1] - 2026-12-26
+
+Score-record handling fix. The score record was excluded from the
+content hash but not from the scan, and it quotes finding evidence
+verbatim — so `score --write` changed the score: on a two-finding
+skill the findings tripled (the record re-triggered its own evidence,
+twice) and the total dropped 61 → 46 on rescore, while `verify` still
+said **FRESH**. Scoring is now idempotent.
+
+- `.skillarena.json` is excluded from the security scan as well as the
+  content hash. Writing a score no longer changes the score or the
+  finding list.
+- A score record that is valid JSON but not an object (hand-edited or
+  truncated by another tool) now verifies as UNSCORED instead of
+  crashing `verify`/`badge` with an AttributeError traceback.
+- 2 new tests (28 total), inert fixtures only.
+
 ## [0.2.0] - 2026-12-25
 
 Hash-binding hardening. In 0.1.0 the content hash covered only recognised

@@ -30,7 +30,10 @@ every file in the skill — text, binaries, extensionless scripts,
 oversized files, symlink targets, and file modes (path + per-file
 digest, order-stable) — plus the git HEAD when the skill lives in a
 repo. Scores recorded by 0.1.0 therefore verify as STALE under 0.2.0
-and must be re-scored; that is the safe direction. `skillarena verify` recomputes the
+and must be re-scored; that is the safe direction. The record itself is
+excluded from both the hash and the scan — it quotes finding evidence,
+so scanning it would re-trigger its own findings — which makes scoring
+idempotent: writing a score never changes the score. `skillarena verify` recomputes the
 hash: mismatch → STALE. The badge renders stale scores grey and labelled.
 A score therefore always describes exact code, never a remembered copy —
 the failure mode behind the December 2026 skills-directory malware flood.

@@ -177,8 +177,12 @@ def _walk(root: Path, directory: Path,
             digest, text = _digest_file(path, relpath)
             if relpath != SCORE_FILE:
                 inventory.append(digest)
-            if text is not None:
-                files.append(SkillFile(relpath, text))
+                if text is not None:
+                    files.append(SkillFile(relpath, text))
+            # The score record is excluded from the hash AND the scan:
+            # it quotes finding evidence verbatim, so scanning it would
+            # re-trigger its own findings and writing a score would
+            # change the score (61 -> 46 on a two-finding skill).
 
 
 def load_skill(path: str | Path) -> Skill:
