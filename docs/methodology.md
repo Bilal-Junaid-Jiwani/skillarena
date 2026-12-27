@@ -21,7 +21,9 @@ exact line — that is the point.
 
 Start at 50, subtract per finding: critical −25, high −10, medium −4,
 low −1, floor 0. Verdict: any critical → BLOCK, any high → REVIEW,
-otherwise ALLOW.
+otherwise ALLOW. Text is decoded before scanning in UTF-8, UTF-16 and
+UTF-32 (with or without a BOM), so re-encoding a file does not hide it
+from the rules; binary assets such as images are hashed, not decoded.
 
 ## Hash binding
 

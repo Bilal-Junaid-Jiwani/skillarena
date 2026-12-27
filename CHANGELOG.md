@@ -1,5 +1,28 @@
 # Changelog
 
+## [0.2.2] - 2026-12-27
+
+Wide-encoding scan evasion fix. UTF-16 is the Windows PowerShell
+default, but its NUL bytes made files look binary to the scanner, so
+they were hashed yet never rule-checked: the same instructions that
+scanned **BLOCK** in UTF-8 scanned **ALLOW** re-encoded as UTF-16 or
+UTF-32. Re-encoding a file was a complete bypass of all 19 rules.
+
+- UTF-16 and UTF-32 text — with or without a byte-order mark — is now
+  decoded and scanned like UTF-8. BOM-less wide text is recognised by
+  its NUL placement and a printable-text check, so binary assets such
+  as images are still hashed without being decoded or flagged.
+- A `SKILL.md` saved in UTF-16/32 now has its frontmatter parsed
+  instead of scoring as nameless and description-less.
+- An oversized UTF-16/32 file is flagged `SA-SEC-018` (unscanned)
+  instead of passing silently.
+- Score impact, honestly: the content hash is unchanged, so existing
+  score records still verify FRESH — but a skill hiding findings in
+  wide-encoded text will now score lower on rescore, and a clean
+  wide-encoded `SKILL.md` may gain quality points its frontmatter
+  always deserved. Re-score to refresh.
+- 4 new tests (32 total), inert fixtures only.
+
 ## [0.2.1] - 2026-12-26
 
 Score-record handling fix. The score record was excluded from the

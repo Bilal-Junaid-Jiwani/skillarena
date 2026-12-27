@@ -108,6 +108,85 @@ def _opaque_format(path: Path, head: bytes) -> str | None:
     return None
 
 
+# Byte-order marks for wide encodings. UTF-16 is the Windows PowerShell
+# default ("Unicode"), so a .ps1 or notes file in UTF-16 is ordinary —
+# and, before 0.2.2, invisible to the scan: its NUL bytes made it look
+# binary, so the same instructions that BLOCK in UTF-8 scanned ALLOW
+# in UTF-16. Wide text is decoded and scanned like any other text.
+_WIDE_BOMS = (
+    (b"\xff\xfe\x00\x00", "utf-32"), (b"\x00\x00\xfe\xff", "utf-32"),
+    (b"\xff\xfe", "utf-16"), (b"\xfe\xff", "utf-16"),
+    (b"\xef\xbb\xbf", "utf-8-sig"),
+)
+
+
+def _wide_encoding(raw: bytes) -> str | None:
+    """Detect BOM-less UTF-16/32 by NUL placement, or None.
+
+    ASCII-heavy wide text parks a NUL in a fixed byte lane of every
+    code unit. Require that lane to be mostly NUL, the other lanes
+    almost never, and the decoded text mostly printable — a PNG or
+    other binary asset must not be "decoded" into garbage and scanned.
+    """
+    sample = raw[:4096]
+    if len(sample) < 8:
+        return None
+
+    def lane_zero(start: int, step: int) -> float:
+        lane = sample[start::step]
+        return lane.count(0) / len(lane) if lane else 0.0
+
+    def printable(text: str) -> bool:
+        if not text:
+            return False
+        good = sum(c.isprintable() or c in "\r\n\t" for c in text)
+        return good / len(text) >= 0.9
+
+    candidates = []
+    if lane_zero(1, 4) >= 0.4 and lane_zero(2, 4) >= 0.4 \
+            and lane_zero(3, 4) >= 0.4 and lane_zero(0, 4) <= 0.02:
+        candidates.append("utf-32-le")
+    if lane_zero(0, 4) >= 0.4 and lane_zero(1, 4) >= 0.4 \
+            and lane_zero(2, 4) >= 0.4 and lane_zero(3, 4) <= 0.02:
+        candidates.append("utf-32-be")
+    if lane_zero(1, 2) >= 0.4 and lane_zero(0, 2) <= 0.02:
+        candidates.append("utf-16-le")
+    if lane_zero(0, 2) >= 0.4 and lane_zero(1, 2) <= 0.02:
+        candidates.append("utf-16-be")
+    for encoding in candidates:
+        try:
+            text = raw.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+        if printable(text):
+            return encoding
+    return None
+
+
+def _decode_text(raw: bytes, suffix: str) -> str | None:
+    """Decode file bytes for scanning, or None if not (recognised) text."""
+    for bom, encoding in _WIDE_BOMS:
+        if raw.startswith(bom):
+            return raw.decode(encoding, errors="replace")
+    if b"\x00" in raw[:8192]:
+        encoding = _wide_encoding(raw)
+        return raw.decode(encoding, errors="replace") if encoding else None
+    if suffix in TEXT_SUFFIXES:
+        return raw.decode("utf-8", errors="replace")
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+
+
+def _text_like_head(head: bytes) -> bool:
+    """True when an over-cap file's head looks like text (incl. wide
+    encodings), so it is flagged unscanned instead of passed silently."""
+    if any(head.startswith(bom) for bom, _ in _WIDE_BOMS):
+        return True
+    return b"\x00" not in head or _wide_encoding(head) is not None
+
+
 def _digest_file(path: Path, relpath: str) -> tuple[FileDigest, str | None]:
     """Hash one regular file by streaming; also return its text when it is
     small enough and decodable, so extensionless scripts get scanned."""
@@ -137,16 +216,9 @@ def _digest_file(path: Path, relpath: str) -> tuple[FileDigest, str | None]:
     opaque = _opaque_format(path, head)
     text: str | None = None
     unscanned = False
-    if keep and opaque is None and b"\x00" not in head:
-        raw = b"".join(chunks)
-        if path.suffix.lower() in TEXT_SUFFIXES:
-            text = raw.decode("utf-8", errors="replace")
-        else:
-            try:
-                text = raw.decode("utf-8")
-            except UnicodeDecodeError:
-                text = None
-    elif not keep and opaque is None and b"\x00" not in head:
+    if keep and opaque is None:
+        text = _decode_text(b"".join(chunks), path.suffix.lower())
+    elif not keep and opaque is None and _text_like_head(head):
         # Text-like but over the scan cap: hashed, yet never rule-checked.
         unscanned = True
     return (FileDigest(relpath, h.hexdigest(), size, mode=mode,
@@ -202,8 +274,11 @@ def load_skill(path: str | Path) -> Skill:
     _walk(root, root, files, inventory)
     meta, body = {}, ""
     if skill_md is not None and skill_md.exists():
+        raw = skill_md.read_bytes()
+        text = _decode_text(raw, ".md")
         meta, body = parse_frontmatter(
-            skill_md.read_text(encoding="utf-8", errors="replace"))
+            text if text is not None
+            else raw.decode("utf-8", errors="replace"))
     return Skill(root=root, skill_md=skill_md, frontmatter=meta,
                  body=body, files=files, inventory=inventory)
 
