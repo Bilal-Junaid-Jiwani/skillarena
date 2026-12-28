@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.3.0] - 2026-12-28
+
+Archive scan evasion fix. Archive files were hashed, so the score
+bound to them — but their members were never rule-checked: the same
+instructions that scanned **BLOCK** as plain text scanned **ALLOW**
+inside a `.zip` or `.tar.gz`, under any filename. Zipping a payload was
+a complete bypass of all 19 rules, exactly like re-encoding it was
+before 0.2.2.
+
+- Archive members are now scanned like loose files: zip (including
+  jar/war/ear and renamed archives, detected by magic bytes), tar
+  (plain/gzip/bzip2/xz), and single-file gzip/bzip2/xz. Nested
+  archives are opened too, and findings point inside the archive
+  (`payload.zip!notes.txt:1`). Members are read in memory only —
+  nothing is extracted to disk or executed.
+- Anti-zip-bomb caps: archive size, member count, total uncompressed
+  bytes, per-member size, and nesting depth are all bounded; anything
+  over a cap is flagged `SA-SEC-018` (unscanned) instead of passing
+  silently.
+- Opaque members (ELF/PE/Wasm/…) are flagged `SA-SEC-017`, archive
+  symlinks escaping the archive `SA-SEC-019`, and 7z/rar or
+  corrupt/encrypted archives `SA-SEC-018` — hashed but not scanned,
+  never a silent ALLOW.
+- Score impact, honestly: the content hash is unchanged (it already
+  covered the archive file byte for byte), so existing score records
+  still verify FRESH — but a skill hiding findings in an archive will
+  now score lower on rescore. Re-score to refresh.
+- 7 new tests (39 total), inert fixtures only.
+
 ## [0.2.2] - 2026-12-27
 
 Wide-encoding scan evasion fix. UTF-16 is the Windows PowerShell

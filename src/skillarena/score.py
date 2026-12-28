@@ -47,7 +47,7 @@ class Score:
             "git_head": self.git_head,
             "checks": [c.__dict__ for c in self.checks],
             "findings": [f.to_dict() for f in self.findings],
-            "methodology": "skillarena 0.2.2: 50 quality rubric + 50 security scan, deterministic, no LLM; content hash covers every file",
+            "methodology": "skillarena 0.3.0: 50 quality rubric + 50 security scan, deterministic, no LLM; content hash covers every file",
         }
 
 

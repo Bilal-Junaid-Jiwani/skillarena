@@ -23,7 +23,12 @@ Start at 50, subtract per finding: critical −25, high −10, medium −4,
 low −1, floor 0. Verdict: any critical → BLOCK, any high → REVIEW,
 otherwise ALLOW. Text is decoded before scanning in UTF-8, UTF-16 and
 UTF-32 (with or without a BOM), so re-encoding a file does not hide it
-from the rules; binary assets such as images are hashed, not decoded.
+from the rules. Archive members (zip, tar, gzip/bzip2/xz, nested and
+renamed included) are read in memory under member/size/depth caps and
+scanned like loose files — zipping a payload does not hide it either;
+7z/rar, corrupt, and over-cap archives are flagged unscanned
+(`SA-SEC-018`) instead of passing silently. Binary assets such as
+images are hashed, not decoded.
 
 ## Hash binding
 

@@ -116,7 +116,7 @@ def scan_skill(skill: Skill) -> list[Finding]:
                     "Unicode tag characters — hidden instruction channel",
                     f.relpath, lineno, defang(line),
                     "Remove Unicode tag-block characters; they hide text from humans, not models."))
-    for d in skill.inventory:
+    for d in skill.inventory + skill.nested:
         if d.opaque:
             findings.append(Finding(
                 "SA-SEC-017", "high",
@@ -128,10 +128,12 @@ def scan_skill(skill: Skill) -> list[Finding]:
         elif d.unscanned:
             findings.append(Finding(
                 "SA-SEC-018", "high",
-                "File too large or unreadable — contents were hashed but not scanned",
+                "Contents not scanned — too large, unreadable, or an "
+                "unsupported archive",
                 d.relpath, 1,
-                defang(f"{d.relpath}: {d.size} bytes, over the scan cap or unreadable"),
-                "Split or shrink the file so every instruction can be scanned."))
+                defang(f"{d.relpath}: {d.unscanned_reason or f'{d.size} bytes, over the scan cap or unreadable'}"),
+                "Split, shrink, or unpack the file so every instruction "
+                "can be scanned."))
         if d.kind == "symlink" and d.escapes_root:
             findings.append(Finding(
                 "SA-SEC-019", "high",

@@ -12,10 +12,17 @@ from outside the skill into what gets installed.
 """
 from __future__ import annotations
 
+import bz2
+import gzip
 import hashlib
+import io
+import lzma
 import os
+import posixpath
 import stat
 import subprocess
+import tarfile
+import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -24,6 +31,14 @@ TEXT_SUFFIXES = {".md", ".txt", ".py", ".js", ".ts", ".sh", ".json", ".yaml",
 SKIP_DIRS = {".git", "__pycache__", "node_modules", ".venv", "venv"}
 MAX_FILE_BYTES = 1_000_000
 SCORE_FILE = ".skillarena.json"
+# Archive members are scanned in memory (never extracted to disk, never
+# executed) under hard caps, so a zip bomb cannot turn the scanner into
+# the payload: bounded archive size, member count, total uncompressed
+# bytes read, per-member size, and nesting depth.
+MAX_ARCHIVE_BYTES = 25_000_000
+MAX_ARCHIVE_MEMBERS = 200
+MAX_ARCHIVE_TOTAL_BYTES = 10_000_000
+MAX_ARCHIVE_DEPTH = 2
 
 # Suffixes whose contents are compiled/opaque code a reviewer cannot read.
 OPAQUE_SUFFIXES = {".exe", ".dll", ".so", ".dylib", ".bin", ".wasm",
@@ -58,6 +73,7 @@ class FileDigest:
     opaque: str | None = None        # executable format label, if any
     unscanned: bool = False          # text-like but too large / unreadable
     escapes_root: bool = False       # symlink target outside the skill
+    unscanned_reason: str | None = None  # why contents were not scanned
 
 
 @dataclass
@@ -68,6 +84,10 @@ class Skill:
     body: str = ""
     files: list[SkillFile] = field(default_factory=list)
     inventory: list[FileDigest] = field(default_factory=list)
+    # Archive members that are opaque / unscanned / escaping symlinks.
+    # Kept out of ``inventory`` so the content hash (which already covers
+    # the archive file itself, byte for byte) does not change.
+    nested: list[FileDigest] = field(default_factory=list)
 
     @property
     def name(self) -> str:
@@ -187,12 +207,254 @@ def _text_like_head(head: bytes) -> bool:
     return b"\x00" not in head or _wide_encoding(head) is not None
 
 
-def _digest_file(path: Path, relpath: str) -> tuple[FileDigest, str | None]:
+# Archives were the same class of bypass as wide encodings: the file was
+# hashed, so the score bound to it — but its members were never
+# rule-checked, so instructions that BLOCK as plain text scanned ALLOW
+# inside a .zip/.tar.gz, under any filename. Members are now read in
+# memory and scanned like loose files. Nothing is extracted or executed.
+_ARCHIVE_SUFFIX_KINDS = (
+    ((".tar.gz", ".tgz", ".tar.bz2", ".tbz2", ".tar.xz", ".txz", ".tar"),
+     "tar"),
+    ((".zip", ".jar", ".war", ".ear"), "zip"),
+    ((".gz",), "gzip"), ((".bz2",), "bzip2"), ((".xz",), "xz"),
+    ((".7z", ".rar"), "unsupported"),
+)
+
+
+def _archive_kind(head: bytes, name: str) -> str | None:
+    """Archive format from magic bytes, else from the filename.
+
+    Magic wins, so a renamed archive (``assets.dat``) is still opened;
+    the suffix fallback catches corrupt archives, which must be flagged
+    unscanned rather than passed silently.
+    """
+    if head[:4] in (b"PK\x03\x04", b"PK\x05\x06", b"PK\x07\x08"):
+        return "zip"
+    if head.startswith(b"7z\xbc\xaf'\x1c") or \
+            head.startswith(b"Rar!\x1a\x07"):
+        return "unsupported"
+    if head.startswith(b"\x1f\x8b"):
+        return "tar" if name.lower().endswith(
+            (".tar.gz", ".tgz")) else "gzip"
+    if head[:3] == b"BZh" and head[3:4].isdigit():
+        return "tar" if name.lower().endswith(
+            (".tar.bz2", ".tbz2")) else "bzip2"
+    if head.startswith(b"\xfd7zXZ\x00"):
+        return "tar" if name.lower().endswith(
+            (".tar.xz", ".txz")) else "xz"
+    if head[257:262] == b"ustar":
+        return "tar"
+    lowered = name.lower()
+    for suffixes, kind in _ARCHIVE_SUFFIX_KINDS:
+        if lowered.endswith(suffixes):
+            return kind
+    return None
+
+
+def _member_escapes(member_name: str, target: str) -> bool:
+    """True when an archive symlink/hardlink points outside the archive."""
+    if not target or target.startswith(("/", "\\")) or \
+            (len(target) > 1 and target[1] == ":"):
+        return True
+    joined = posixpath.normpath(
+        posixpath.join(posixpath.dirname(member_name), target))
+    return joined == ".." or joined.startswith("../")
+
+
+class _ArchiveBudget:
+    """Shared caps across one archive tree (zip bombs included)."""
+
+    def __init__(self) -> None:
+        self.members = 0
+        self.total_bytes = 0
+        self.exhausted = False
+
+
+def _flag_unscanned(nested: list[FileDigest], display: str, size: int,
+                    reason: str) -> None:
+    nested.append(FileDigest(display, "", size, unscanned=True,
+                             unscanned_reason=reason))
+
+
+def _process_member(display: str, name: str, raw: bytes, depth: int,
+                    files: list[SkillFile], nested: list[FileDigest],
+                    budget: _ArchiveBudget) -> None:
+    """Scan one archive member's bytes exactly like a loose file."""
+    kind = _archive_kind(raw[:8192], name)
+    if kind is None and zipfile.is_zipfile(io.BytesIO(raw)):
+        kind = "zip"  # polyglot: valid zip appended to another format
+    if kind == "unsupported":
+        _flag_unscanned(nested, display, len(raw),
+                        "7z/rar archive — contents hashed but not scanned")
+        return
+    if kind is not None:
+        if depth >= MAX_ARCHIVE_DEPTH:
+            _flag_unscanned(nested, display, len(raw),
+                            "archive nested too deeply — contents hashed "
+                            "but not scanned")
+            return
+        _scan_archive(raw, kind, display, name, depth + 1,
+                      files, nested, budget)
+        return
+    opaque = _opaque_format(Path(name), raw[:8192])
+    if opaque is not None:
+        nested.append(FileDigest(display, "", len(raw), opaque=opaque))
+        return
+    text = _decode_text(raw, Path(name).suffix.lower())
+    if text is not None:
+        files.append(SkillFile(display, text))
+
+
+def _process_oversized_member(display: str, name: str, size: int,
+                              head: bytes,
+                              nested: list[FileDigest]) -> None:
+    """A member over the per-file scan cap: flag it, never pass silently."""
+    if _archive_kind(head, name) is not None:
+        _flag_unscanned(nested, display, size,
+                        "archive member over the scan cap — contents "
+                        "hashed but not scanned")
+        return
+    opaque = _opaque_format(Path(name), head)
+    if opaque is not None:
+        nested.append(FileDigest(display, "", size, opaque=opaque))
+    elif _text_like_head(head):
+        _flag_unscanned(nested, display, size,
+                        "member over the scan cap — contents hashed but "
+                        "not scanned")
+
+
+def _budget_check(display: str, size: int, nested: list[FileDigest],
+                  budget: _ArchiveBudget) -> bool:
+    """Account one member; False (and one flag) when a cap is hit."""
+    budget.members += 1
+    budget.total_bytes += size
+    if budget.members > MAX_ARCHIVE_MEMBERS or \
+            budget.total_bytes > MAX_ARCHIVE_TOTAL_BYTES:
+        if not budget.exhausted:
+            budget.exhausted = True
+            _flag_unscanned(
+                nested, display, size,
+                "archive over the member/size scan cap — remaining "
+                "contents hashed but not scanned")
+        return False
+    return True
+
+
+def _scan_archive(raw: bytes, kind: str, display: str, name: str,
+                  depth: int, files: list[SkillFile],
+                  nested: list[FileDigest],
+                  budget: _ArchiveBudget) -> None:
+    """Read archive members in memory and scan them. Never extracts."""
+    try:
+        if kind == "zip":
+            with zipfile.ZipFile(io.BytesIO(raw)) as zf:
+                for info in zf.infolist():
+                    if info.is_dir():
+                        continue
+                    member = f"{display}!{info.filename}"
+                    if not _budget_check(member, info.file_size,
+                                         nested, budget):
+                        return
+                    mode = (info.external_attr >> 16) & 0o170000
+                    if mode == 0o120000:  # symlink; content is the target
+                        with zf.open(info) as fh:
+                            target = fh.read(4096).decode(
+                                "utf-8", "replace")
+                        if _member_escapes(info.filename, target):
+                            nested.append(FileDigest(
+                                member, "", info.file_size, kind="symlink",
+                                escapes_root=True))
+                        continue
+                    if info.file_size > MAX_FILE_BYTES:
+                        with zf.open(info) as fh:
+                            head = fh.read(8192)
+                        _process_oversized_member(
+                            member, info.filename, info.file_size,
+                            head, nested)
+                        continue
+                    with zf.open(info) as fh:
+                        data = fh.read(MAX_FILE_BYTES + 1)
+                    if len(data) > MAX_FILE_BYTES:
+                        _process_oversized_member(
+                            member, info.filename, len(data),
+                            data[:8192], nested)
+                    else:
+                        _process_member(member, info.filename, data, depth,
+                                        files, nested, budget)
+        elif kind == "tar":
+            with tarfile.open(fileobj=io.BytesIO(raw), mode="r:*") as tf:
+                for info in tf:
+                    if info.isdir():
+                        continue
+                    member = f"{display}!{info.name}"
+                    if not _budget_check(member, max(info.size, 0),
+                                         nested, budget):
+                        return
+                    if info.issym() or info.islnk():
+                        if _member_escapes(info.name, info.linkname):
+                            nested.append(FileDigest(
+                                member, "", 0, kind="symlink",
+                                escapes_root=True))
+                        continue
+                    if not info.isfile():
+                        continue
+                    fh = tf.extractfile(info)
+                    if fh is None:
+                        _flag_unscanned(nested, member, info.size,
+                                        "archive member unreadable — "
+                                        "contents hashed but not scanned")
+                        continue
+                    if info.size > MAX_FILE_BYTES:
+                        _process_oversized_member(
+                            member, info.name, info.size,
+                            fh.read(8192), nested)
+                        continue
+                    data = fh.read(MAX_FILE_BYTES + 1)
+                    if len(data) > MAX_FILE_BYTES:
+                        _process_oversized_member(
+                            member, info.name, len(data),
+                            data[:8192], nested)
+                    else:
+                        _process_member(member, info.name, data, depth,
+                                        files, nested, budget)
+        else:  # single-file gzip / bzip2 / xz
+            opener = {"gzip": gzip.GzipFile, "bzip2": bz2.BZ2File,
+                      "xz": lzma.LZMAFile}[kind]
+            inner = name.rsplit(".", 1)[0] or "contents"
+            member = f"{display}!{inner}"
+            with opener(fileobj=io.BytesIO(raw)) as fh:
+                data = fh.read(MAX_ARCHIVE_TOTAL_BYTES + 1)
+            if _archive_kind(data[:8192], inner) is None and \
+                    not _budget_check(member, len(data), nested, budget):
+                return
+            if len(data) > MAX_FILE_BYTES and \
+                    _archive_kind(data[:8192], inner) is None:
+                _process_oversized_member(member, inner, len(data),
+                                          data[:8192], nested)
+            else:
+                # A compressed tar under a plain .gz name still opens:
+                # _process_member re-detects the inner archive by magic.
+                _process_member(member, inner, data, depth,
+                                files, nested, budget)
+    except Exception:
+        # Corrupt, truncated, or encrypted archive: hashed, not scanned,
+        # and flagged — never a silent ALLOW. Members already read keep
+        # their findings.
+        _flag_unscanned(nested, display, len(raw),
+                        "archive unreadable (corrupt or encrypted) — "
+                        "contents hashed but not scanned")
+
+
+def _digest_file(path: Path, relpath: str) -> tuple[
+        FileDigest, str | None, list[SkillFile], list[FileDigest]]:
     """Hash one regular file by streaming; also return its text when it is
-    small enough and decodable, so extensionless scripts get scanned."""
+    small enough and decodable, so extensionless scripts get scanned.
+    Archives additionally return their members' texts and any opaque /
+    unscanned / escaping members."""
     h = hashlib.sha256()
     size = 0
     head = b""
+    tail = b""
     chunks: list[bytes] = []
     keep = True
     try:
@@ -204,6 +466,7 @@ def _digest_file(path: Path, relpath: str) -> tuple[FileDigest, str | None]:
                     break
                 if not head:
                     head = chunk[:8192]
+                tail = (tail + chunk)[-65557:]
                 h.update(chunk)
                 size += len(chunk)
                 if keep and size <= MAX_FILE_BYTES:
@@ -212,21 +475,77 @@ def _digest_file(path: Path, relpath: str) -> tuple[FileDigest, str | None]:
                     keep = False
                     chunks = []
     except OSError:
-        return FileDigest(relpath, "", 0, unscanned=True), None
+        return FileDigest(relpath, "", 0, unscanned=True), None, [], []
     opaque = _opaque_format(path, head)
-    text: str | None = None
+    raw = b"".join(chunks) if keep else None
+    text = _decode_text(raw, path.suffix.lower()) \
+        if raw is not None and opaque is None else None
+    # An archive by magic (any filename), by suffix when it is not plain
+    # decodable text, or a zip polyglot appended to another format
+    # (end-of-central-directory record in the tail).
+    kind = _archive_kind(head, path.name)
+    if kind is not None and text is not None and \
+            _archive_kind(head, "") is None:
+        kind = None  # plain text that merely carries an archive suffix
+    if kind is None and b"PK\x05\x06" in tail:
+        kind = "zip"
+    extra_files: list[SkillFile] = []
+    nested: list[FileDigest] = []
     unscanned = False
-    if keep and opaque is None:
-        text = _decode_text(b"".join(chunks), path.suffix.lower())
+    unscanned_reason = None
+    if kind == "unsupported":
+        opaque = None
+        unscanned = True
+        unscanned_reason = ("7z/rar archive — contents hashed but "
+                            "not scanned")
+        text = None
+    elif kind is not None:
+        text = None
+        if raw is None and size <= MAX_ARCHIVE_BYTES:
+            try:
+                raw = path.read_bytes()
+            except OSError:
+                raw = None
+        if raw is None:
+            unscanned = True
+            unscanned_reason = ("archive over the scan cap — contents "
+                                "hashed but not scanned")
+            opaque = None
+        elif kind == "zip" and not zipfile.is_zipfile(io.BytesIO(raw)) \
+                and _archive_kind(head, "") is None:
+            # Suffix/tail said zip but there is no readable zip here.
+            # A real zip signature with a broken body is flagged below;
+            # a coincidental tail signature in a binary asset is not.
+            if path.suffix.lower() in (".zip", ".jar", ".war", ".ear"):
+                unscanned = True
+                unscanned_reason = ("archive unreadable (corrupt or "
+                                    "encrypted) — contents hashed but "
+                                    "not scanned")
+                opaque = None
+            else:
+                kind = None
+                if keep and opaque is None:
+                    text = _decode_text(raw, path.suffix.lower())
+        if kind is not None and raw is not None and not unscanned:
+            if opaque is not None and \
+                    not opaque.startswith("compiled/opaque file"):
+                # Executable with an appended archive: flag both.
+                nested.append(FileDigest(relpath, "", size, opaque=opaque))
+            opaque = None
+            _scan_archive(raw, kind, relpath, path.name, 1,
+                          extra_files, nested, _ArchiveBudget())
     elif not keep and opaque is None and _text_like_head(head):
         # Text-like but over the scan cap: hashed, yet never rule-checked.
         unscanned = True
     return (FileDigest(relpath, h.hexdigest(), size, mode=mode,
-                       opaque=opaque, unscanned=unscanned), text)
+                       opaque=opaque, unscanned=unscanned,
+                       unscanned_reason=unscanned_reason),
+            text, extra_files, nested)
 
 
 def _walk(root: Path, directory: Path,
-          files: list[SkillFile], inventory: list[FileDigest]) -> None:
+          files: list[SkillFile], inventory: list[FileDigest],
+          nested: list[FileDigest]) -> None:
     try:
         entries = sorted(os.scandir(directory), key=lambda e: e.name)
     except OSError:
@@ -244,13 +563,16 @@ def _walk(root: Path, directory: Path,
                 len(target), kind="symlink", escapes_root=escapes))
         elif entry.is_dir(follow_symlinks=False):
             if entry.name not in SKIP_DIRS:
-                _walk(root, path, files, inventory)
+                _walk(root, path, files, inventory, nested)
         elif entry.is_file(follow_symlinks=False):
-            digest, text = _digest_file(path, relpath)
+            digest, text, extra_files, extra_nested = \
+                _digest_file(path, relpath)
             if relpath != SCORE_FILE:
                 inventory.append(digest)
                 if text is not None:
                     files.append(SkillFile(relpath, text))
+                files.extend(extra_files)
+                nested.extend(extra_nested)
             # The score record is excluded from the hash AND the scan:
             # it quotes finding evidence verbatim, so scanning it would
             # re-trigger its own findings and writing a score would
@@ -271,7 +593,8 @@ def load_skill(path: str | Path) -> Skill:
             skill_md = None
     files: list[SkillFile] = []
     inventory: list[FileDigest] = []
-    _walk(root, root, files, inventory)
+    nested: list[FileDigest] = []
+    _walk(root, root, files, inventory, nested)
     meta, body = {}, ""
     if skill_md is not None and skill_md.exists():
         raw = skill_md.read_bytes()
@@ -280,7 +603,8 @@ def load_skill(path: str | Path) -> Skill:
             text if text is not None
             else raw.decode("utf-8", errors="replace"))
     return Skill(root=root, skill_md=skill_md, frontmatter=meta,
-                 body=body, files=files, inventory=inventory)
+                 body=body, files=files, inventory=inventory,
+                 nested=nested)
 
 
 def content_hash(skill: Skill) -> str:

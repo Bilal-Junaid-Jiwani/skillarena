@@ -36,7 +36,10 @@ code from a stranger, because it is.
 5. **Sanity-check by eye.** Read the SKILL.md yourself: does it ask for
    secrets, silent updates, permission bypasses, or actions unrelated to
    its stated purpose? A mismatch between purpose and instructions is a
-   red flag even when the scanner is quiet.
+   red flag even when the scanner is quiet. The scanner opens archives
+   (zip/tar/gzip) and scans their members; an archive it flags as
+   unscanned (7z/rar, corrupt, over the size caps) is unreviewed code —
+   treat it as a red flag, not as clean.
 
 ## Rules
 
