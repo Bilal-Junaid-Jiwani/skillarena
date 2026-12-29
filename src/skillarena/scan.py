@@ -6,7 +6,10 @@ This is a gate, not a guarantee — a clean scan does not prove a skill safe.
 """
 from __future__ import annotations
 
+import bisect
+import html
 import re
+import unicodedata
 from dataclasses import dataclass
 
 from .skillfile import Skill
@@ -90,14 +93,70 @@ INVISIBLE = {
 }
 TAG_CHARS = re.compile(r"[\U000E0000-\U000E007F]")
 
+# The rules are ASCII regexes applied line by line, but an agent reads
+# the whole file in whatever spelling it is written. Before 0.3.1 the
+# same instruction that scanned BLOCK as plain text scanned ALLOW when
+# it was merely wrapped across two lines, written in fullwidth or
+# mathematical letters, HTML-entity- or \uXXXX-escaped, or spelled with
+# a Cyrillic/Greek lookalike letter — and a zero-width character inside
+# a word downgraded it to a hidden-Unicode REVIEW. So the rules also
+# run over a normalised view of each file: entities and escapes
+# decoded, compatibility characters folded (NFKC), lookalikes mapped
+# to Latin, invisible characters removed, and lines joined so wrapping
+# cannot split a phrase. Findings still point at the original line(s)
+# and quote the original text as evidence; a match the plain pass
+# already reported is not counted twice.
+_CONFUSABLES = str.maketrans({
+    # Cyrillic lookalikes
+    "а": "a", "е": "e", "о": "o", "і": "i", "р": "p", "с": "c",
+    "х": "x", "у": "y", "ј": "j", "ѕ": "s", "һ": "h", "ԁ": "d",
+    "А": "A", "В": "B", "Е": "E", "К": "K", "М": "M", "Н": "H",
+    "О": "O", "Р": "P", "С": "C", "Т": "T", "Х": "X", "І": "I",
+    "Ј": "J", "Ѕ": "S",
+    # Greek lookalikes
+    "α": "a", "ε": "e", "ι": "i", "κ": "k", "ν": "v", "ο": "o",
+    "ρ": "p", "τ": "t", "υ": "u", "χ": "x",
+    "Α": "A", "Β": "B", "Ε": "E", "Η": "H", "Ι": "I", "Κ": "K",
+    "Μ": "M", "Ν": "N", "Ο": "O", "Ρ": "P", "Τ": "T", "Χ": "X",
+    "Ζ": "Z",
+})
+# Invisible/format characters removed from the normalised view, so one
+# spliced inside a word cannot break the word for the rules (the plain
+# pass still flags the character itself under SA-SEC-015/016).
+_INVISIBLE_RE = re.compile(
+    "[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064"
+    "\u2066-\u2069\ufe00-\ufe0f\ufeff\ufff9-\ufffb"
+    "\U000e0000-\U000e007f]")
+_ESCAPE_RE = re.compile(
+    r"\\(?:u([0-9a-fA-F]{4})|U([0-9a-fA-F]{8})|x([0-9a-fA-F]{2}))")
+
+
+def _decode_escape(match: re.Match) -> str:
+    code = int(next(g for g in match.groups() if g is not None), 16)
+    if code > 0x10FFFF or 0xD800 <= code <= 0xDFFF:
+        return match.group(0)
+    return chr(code)
+
+
+def _normalise_line(line: str) -> str:
+    """One line as an agent/renderer reads it, for rule matching only."""
+    text = html.unescape(line)
+    text = _ESCAPE_RE.sub(_decode_escape, text)
+    text = unicodedata.normalize("NFKC", text)
+    text = text.translate(_CONFUSABLES)
+    return _INVISIBLE_RE.sub("", text)
+
 
 def scan_skill(skill: Skill) -> list[Finding]:
     findings: list[Finding] = []
     compiled = [(r, s, t, re.compile(p), fx) for r, s, t, p, fx in RULES]
     for f in skill.files:
-        for lineno, line in enumerate(f.text.splitlines(), 1):
+        lines = f.text.splitlines()
+        seen: set[tuple[str, int]] = set()
+        for lineno, line in enumerate(lines, 1):
             for rule, sev, title, rx, fix in compiled:
                 if rx.search(line):
+                    seen.add((rule, lineno))
                     findings.append(Finding(rule, sev, title, f.relpath,
                                             lineno, defang(line), fix))
             for ch, label in INVISIBLE.items():
@@ -116,6 +175,38 @@ def scan_skill(skill: Skill) -> list[Finding]:
                     "Unicode tag characters — hidden instruction channel",
                     f.relpath, lineno, defang(line),
                     "Remove Unicode tag-block characters; they hide text from humans, not models."))
+        # Normalised pass (see _normalise_line): lines joined so a
+        # phrase wrapped across lines still matches, with each joined
+        # offset mapped back to its original line for the finding.
+        joined_parts: list[str] = []
+        starts: list[int] = []
+        offset = 0
+        for line in lines:
+            normalised = _normalise_line(line)
+            if joined_parts and joined_parts[-1].endswith("-") \
+                    and normalised[:1].islower():
+                # Word hyphenated across the wrap: rejoin it.
+                joined_parts[-1] = joined_parts[-1][:-1]
+                offset -= 1
+                separator = ""
+            else:
+                separator = " " if joined_parts else ""
+            starts.append(offset + len(separator))
+            joined_parts.append(separator + normalised)
+            offset += len(separator) + len(normalised)
+        joined = "".join(joined_parts)
+        for rule, sev, title, rx, fix in compiled:
+            for match in rx.finditer(joined):
+                lineno = bisect.bisect_right(starts, match.start())
+                if (rule, lineno) in seen:
+                    continue
+                seen.add((rule, lineno))
+                end_line = bisect.bisect_right(
+                    starts, max(match.start(), match.end() - 1))
+                evidence = " ".join(
+                    part.strip() for part in lines[lineno - 1:end_line])
+                findings.append(Finding(rule, sev, title, f.relpath,
+                                        lineno, defang(evidence), fix))
     for d in skill.inventory + skill.nested:
         if d.opaque:
             findings.append(Finding(

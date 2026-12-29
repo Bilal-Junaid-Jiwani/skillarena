@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.3.1] - 2026-12-29
+
+Respelling scan evasion fix. The rules were ASCII regexes applied line
+by line, but an agent reads the whole file in whatever spelling it is
+written: the same instruction that scanned **BLOCK** as plain text
+scanned **ALLOW** when it was merely wrapped across two lines (or
+hyphenated at the wrap), written with a fullwidth or mathematical
+letter, HTML-entity- or `\uXXXX`-escaped, or spelled with one
+Cyrillic/Greek lookalike letter — and a zero-width character spliced
+inside a word downgraded it to a hidden-Unicode **REVIEW**. Respelling
+a payload was a complete bypass of all 19 rules, exactly like
+re-encoding or zipping it was before.
+
+- The rules now also run over a normalised view of each file: lines
+  joined (hyphenated wraps rejoined), HTML entities and
+  `\uXXXX`/`\UXXXXXXXX`/`\xXX` escapes decoded, compatibility
+  characters folded (NFKC — fullwidth, mathematical, ligatures),
+  Cyrillic/Greek lookalikes mapped to Latin, and invisible/format
+  characters removed. Archive members get the same pass.
+- Findings still point at the original `file:line` and quote the
+  original text as evidence; a match the plain pass already reported
+  is not counted twice, so plain-text scores are unchanged.
+- Clean fullwidth text and ordinary Russian (whose alphabet includes
+  the mapped lookalikes) still scan **ALLOW** — covered by tests.
+- Score impact, honestly: the content hash is unchanged, so existing
+  score records still verify FRESH — but a skill hiding findings
+  behind respelling will now score lower on rescore. Re-score to
+  refresh.
+- 5 new tests (44 total), inert fixtures only.
+
 ## [0.3.0] - 2026-12-28
 
 Archive scan evasion fix. Archive files were hashed, so the score

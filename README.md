@@ -65,7 +65,12 @@ PowerShell default) is decoded and scanned too, and so are archive
 members (zip, tar, gzip/bzip2/xz — nested and renamed included, read
 in memory under anti-zip-bomb caps; 7z/rar and corrupt archives are
 flagged unscanned) — re-encoding or zipping a file is not a way past
-the rules.
+the rules. Neither is respelling it: the rules also run over a
+normalised view of each file (lines joined, HTML entities and
+`\uXXXX` escapes decoded, fullwidth/mathematical letters folded,
+Cyrillic/Greek lookalikes mapped, invisible characters removed), so
+wrapping a phrase across lines or writing it in lookalike letters
+scans the same as plain text.
 
 Every finding has a rule ID, severity, `file:line`, defanged evidence,
 and a fix hint. Exit codes make it a CI gate (`--fail-on high` default).
@@ -144,7 +149,7 @@ instructions.
 Stdlib-only core, zero runtime dependencies, Python ≥ 3.10.
 
 ```bash
-PYTHONPATH=src python3 -m unittest discover -s tests   # 39 tests
+PYTHONPATH=src python3 -m unittest discover -s tests   # 44 tests
 PYTHONPATH=src python3 -m skillarena scan examples/bad-skill
 PYTHONPATH=src python3 -m skillarena score examples/good-skill
 ```

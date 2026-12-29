@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="assets/style.css"></head><body>
 <nav><div class="wrap">
 <a class="brand" href="index.html"><img src="assets/logo.svg" alt="">skillarena</a>
-<span class="ver">v0.3.0</span>
+<span class="ver">v0.3.1</span>
 <div class="links"><a href="index.html">Home</a><a href="docs.html">Docs</a>
 <a href="methodology.html">Methodology</a>
 <a class="keep" href="https://github.com/Bilal-Junaid-Jiwani/skillarena">GitHub</a></div>
@@ -26,7 +26,7 @@
 <tr><td>Examples</td><td>7</td><td>Example or code block present</td></tr>
 <tr><td>Body size</td><td>10</td><td>50–3000 words full marks; thin or bloated bodies lose points (token cost)</td></tr></table>
 <h3>Security (50)</h3>
-<p>Start at 50, subtract per finding: critical −25, high −10, medium −4, low −1, floor 0. Verdict: any critical is BLOCK, any high is REVIEW, otherwise ALLOW. Text is decoded in UTF-8, UTF-16 and UTF-32 before scanning, and archive members (zip, tar, gzip/bzip2/xz, nested and renamed included) are read in memory under member/size/depth caps and scanned like loose files; 7z/rar, corrupt and over-cap archives are flagged unscanned instead of passing silently.</p>
+<p>Start at 50, subtract per finding: critical −25, high −10, medium −4, low −1, floor 0. Verdict: any critical is BLOCK, any high is REVIEW, otherwise ALLOW. Text is decoded in UTF-8, UTF-16 and UTF-32 before scanning, and archive members (zip, tar, gzip/bzip2/xz, nested and renamed included) are read in memory under member/size/depth caps and scanned like loose files; 7z/rar, corrupt and over-cap archives are flagged unscanned instead of passing silently. The rules also run over a normalised view of each file — lines joined, HTML entities and \uXXXX escapes decoded, fullwidth/mathematical letters folded, Cyrillic/Greek lookalikes mapped, invisible characters removed — so respelling or line-wrapping an instruction does not hide it either.</p>
 <h2>Hash binding</h2>
 <p>The score record (<code>.skillarena.json</code>) stores a SHA-256 content hash over every file in the skill — text, binaries, extensionless scripts, oversized files, symlink targets and file modes (path plus per-file digest, order-stable). Scores recorded by 0.1.0 verify as STALE under 0.2.0 and must be re-scored; the git HEAD is recorded too when the skill lives in a repo. The record itself is excluded from both the hash and the scan — it quotes finding evidence, so scanning it would re-trigger its own findings — which makes scoring idempotent: writing a score never changes the score. <code>skillarena verify</code> recomputes the hash: mismatch means STALE. The badge renders stale scores grey and labelled. A score therefore always describes exact code, never a remembered copy, which is the failure mode behind the December 2026 skills-directory malware flood.</p>
 <h2>What the score is not</h2>
@@ -36,7 +36,7 @@
 <li>Not vendor-tuned: no model judges, no per-vendor adjustments.</li>
 </ul>
 </main><footer><div class="wrap">
-<span>skillarena v0.3.0 · MIT License · Built by Bilal Junaid Jiwani</span>
+<span>skillarena v0.3.1 · MIT License · Built by Bilal Junaid Jiwani</span>
 <div class="links"><a href="index.html">Home</a><a href="docs.html">Docs</a>
 <a href="methodology.html">Methodology</a>
 <a href="https://pypi.org/project/skillarena/">PyPI</a>

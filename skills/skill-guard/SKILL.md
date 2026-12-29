@@ -39,7 +39,9 @@ code from a stranger, because it is.
    red flag even when the scanner is quiet. The scanner opens archives
    (zip/tar/gzip) and scans their members; an archive it flags as
    unscanned (7z/rar, corrupt, over the size caps) is unreviewed code —
-   treat it as a red flag, not as clean.
+   treat it as a red flag, not as clean. Respelling does not hide an
+   instruction either: wrapped lines, fullwidth/lookalike letters,
+   HTML entities and escapes are normalised before the rules run.
 
 ## Rules
 

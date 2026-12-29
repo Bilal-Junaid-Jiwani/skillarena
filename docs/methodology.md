@@ -27,7 +27,13 @@ from the rules. Archive members (zip, tar, gzip/bzip2/xz, nested and
 renamed included) are read in memory under member/size/depth caps and
 scanned like loose files — zipping a payload does not hide it either;
 7z/rar, corrupt, and over-cap archives are flagged unscanned
-(`SA-SEC-018`) instead of passing silently. Binary assets such as
+(`SA-SEC-018`) instead of passing silently. The rules also run over a
+normalised view of each file — lines joined, HTML entities and
+`\uXXXX` escapes decoded, compatibility (fullwidth/mathematical)
+letters folded, Cyrillic/Greek lookalikes mapped to Latin, invisible
+characters removed — so respelling or line-wrapping an instruction
+does not hide it either; findings still point at the original line
+and quote the original text, and plain matches are not double-counted. Binary assets such as
 images are hashed, not decoded.
 
 ## Hash binding

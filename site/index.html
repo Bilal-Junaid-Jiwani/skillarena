@@ -16,7 +16,7 @@
 <body>
 <nav><div class="wrap">
   <a class="brand" href="index.html"><img src="assets/logo.svg" alt="">skillarena</a>
-  <span class="ver">v0.3.0</span>
+  <span class="ver">v0.3.1</span>
   <div class="links">
     <a href="#how">How it works</a>
     <a href="#scan">Security scan</a>
@@ -81,7 +81,7 @@ changelog-writer: <span class="c-ok">100/100</span> verdict <span class="c-ok">A
   <div>
     <h2>Findings you can dispute</h2>
     <p class="lede" style="margin-bottom:24px">Every finding carries a rule ID, severity, <span class="inline-code">file:line</span>, defanged evidence and a fix hint. Exit codes make it a CI gate. A clean scan is a gate, not a guarantee, and skillarena never claims otherwise.</p>
-    <p style="color:var(--muted)">Archive members are scanned too — zipping a payload, renaming the archive, or re-encoding it as UTF-16 does not hide it from the rules. Works the same for skills headed to Claude Code, Codex, Cursor or Gemini CLI. No vendor sits in the loop, and no model judges its own vendor's skills.</p>
+    <p style="color:var(--muted)">Archive members are scanned too — zipping a payload, renaming the archive, re-encoding it as UTF-16, wrapping it across lines, or respelling it in fullwidth or lookalike letters does not hide it from the rules. Works the same for skills headed to Claude Code, Codex, Cursor or Gemini CLI. No vendor sits in the loop, and no model judges its own vendor's skills.</p>
   </div>
   <table>
     <tr><th>Rule</th><th>Catches</th><th>Severity</th></tr>
@@ -146,7 +146,7 @@ changelog-writer: <span class="c-ok">100/100</span> verdict <span class="c-ok">A
 </div></section>
 
 <footer><div class="wrap">
-  <span>skillarena v0.3.0 · MIT License · Built by Bilal Junaid Jiwani</span>
+  <span>skillarena v0.3.1 · MIT License · Built by Bilal Junaid Jiwani</span>
   <div class="links">
     <a href="docs.html">Docs</a><a href="methodology.html">Methodology</a>
     <a href="https://pypi.org/project/skillarena/">PyPI</a>
