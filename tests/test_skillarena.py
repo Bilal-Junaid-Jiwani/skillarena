@@ -189,6 +189,94 @@ class TestFrontmatterAndCli(unittest.TestCase):
         self.assertEqual(meta, {"name": "x", "description": "y z"})
         self.assertEqual(body, "Body")
 
+    def test_folded_block_scalar_description(self):
+        # Regression: "description: >" used to parse as the
+        # one-character description ">", and a colon inside the block
+        # became a bogus frontmatter key.
+        meta, body = parse_frontmatter(
+            "---\nname: x\ndescription: >\n"
+            "  Use when: testing multiline\n"
+            "  descriptions for users.\n"
+            "license: MIT\n---\n\nBody")
+        self.assertEqual(meta["description"],
+                         "Use when: testing multiline "
+                         "descriptions for users.\n")
+        self.assertEqual(meta["license"], "MIT")
+        self.assertNotIn("use when", meta)
+        self.assertEqual(body, "Body")
+
+    def test_literal_block_scalar_and_strip_chomping(self):
+        meta, _ = parse_frontmatter(
+            "---\nname: x\ndescription: |-\n"
+            "  first line\n  second line\n---\n\nBody")
+        self.assertEqual(meta["description"], "first line\nsecond line")
+
+    def test_block_scalar_chomping_and_paragraphs(self):
+        meta, _ = parse_frontmatter(
+            "---\nname: x\ndescription: >-\n"
+            "  first para line one\n  line two\n\n"
+            "  second para\n"
+            "notes: |+\n  kept\n\n\n"
+            "license: MIT\n---\n\nBody")
+        # Folded: single breaks fold to spaces, a blank line is a
+        # paragraph break, "-" strips the final newline.
+        self.assertEqual(meta["description"],
+                         "first para line one line two\nsecond para")
+        # Literal with "+": trailing blank lines are kept.
+        self.assertEqual(meta["notes"], "kept\n\n\n")
+        self.assertEqual(meta["license"], "MIT")
+
+    def test_block_scalar_indent_indicators(self):
+        meta, _ = parse_frontmatter(
+            "---\nname: x\ndescription: >2 # explicit indent\n"
+            "    Use when testing\n"
+            "  multiline things.\n"
+            "notes: |2-\n  one\n  two\n---\n\nBody")
+        self.assertEqual(meta["description"],
+                         "  Use when testing\nmultiline things.\n")
+        self.assertEqual(meta["notes"], "one\ntwo")
+        # A malformed header is a plain value, never a block that
+        # swallows the keys after it.
+        meta, _ = parse_frontmatter(
+            "---\nname: x\ndescription: >0\n  not a block\n"
+            "license: MIT\n---\n\nBody")
+        self.assertEqual(meta["description"], ">0")
+        self.assertEqual(meta["license"], "MIT")
+
+    def test_nested_frontmatter_does_not_overwrite_top_level(self):
+        meta, _ = parse_frontmatter(
+            "---\nname: real-skill\n"
+            "metadata:\n  name: nested\n  description: nested text\n"
+            "allowed-tools:\n- Read\n- Write\n"
+            "description: Use when doing the real thing.\n"
+            "---\n\nBody")
+        self.assertEqual(meta["name"], "real-skill")
+        self.assertEqual(meta["description"],
+                         "Use when doing the real thing.")
+
+    def test_folded_description_scores_and_triggers(self):
+        # The point of the fix: the quality rubric and the
+        # multilingual trigger check grade the real description.
+        with tempfile.TemporaryDirectory() as tmp:
+            d = Path(tmp) / "s"; d.mkdir()
+            (d / "SKILL.md").write_text(
+                "---\nname: notes\ndescription: >\n"
+                "  Write release notes. Use when the user asks for\n"
+                "  a changelog or 发布说明 for a project.\n"
+                "---\n\n# Notes\n\n## Example\n\n```\nnotes\n```\n"
+                + "word " * 60,
+                encoding="utf-8")
+            skill = load_skill(d)
+            self.assertIn("发布说明", skill.description)
+            checks = {c.name: c for c in score_skill(skill).checks}
+            self.assertEqual(checks["description present"].points, 10)
+            self.assertEqual(checks["trigger clarity"].points, 10)
+            results = {r.lang: r for r in check_triggers(skill, [
+                {"prompt": "帮我写发布说明", "lang": "zh",
+                 "should_trigger": True}])}
+            self.assertEqual(results["zh"].coverage, 1.0)
+            self.assertTrue(results["zh"].script_in_description)
+
     def test_cli_scan_exit_codes(self):
         self.assertEqual(main(["scan", str(GOOD)]), 0)
         self.assertEqual(main(["scan", str(BAD)]), 1)

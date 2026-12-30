@@ -8,7 +8,7 @@
 <link rel="stylesheet" href="assets/style.css"></head><body>
 <nav><div class="wrap">
 <a class="brand" href="index.html"><img src="assets/logo.svg" alt="">skillarena</a>
-<span class="ver">v0.3.1</span>
+<span class="ver">v0.3.2</span>
 <div class="links"><a href="index.html">Home</a><a href="docs.html">Docs</a>
 <a href="methodology.html">Methodology</a>
 <a class="keep" href="https://github.com/Bilal-Junaid-Jiwani/skillarena">GitHub</a></div>
@@ -25,6 +25,7 @@
 <tr><td>Structure</td><td>8</td><td>2 per heading, capped</td></tr>
 <tr><td>Examples</td><td>7</td><td>Example or code block present</td></tr>
 <tr><td>Body size</td><td>10</td><td>50–3000 words full marks; thin or bloated bodies lose points (token cost)</td></tr></table>
+<p>Frontmatter is parsed as top-level keys plus YAML block scalars: a multiline <code>description: &gt;</code> (folded) or <code>description: |</code> (literal) description — chomping and indent indicators included — is graded on its full text, and nested mappings never overwrite the top-level name/description.</p>
 <h3>Security (50)</h3>
 <p>Start at 50, subtract per finding: critical −25, high −10, medium −4, low −1, floor 0. Verdict: any critical is BLOCK, any high is REVIEW, otherwise ALLOW. Text is decoded in UTF-8, UTF-16 and UTF-32 before scanning, and archive members (zip, tar, gzip/bzip2/xz, nested and renamed included) are read in memory under member/size/depth caps and scanned like loose files; 7z/rar, corrupt and over-cap archives are flagged unscanned instead of passing silently. The rules also run over a normalised view of each file — lines joined, HTML entities and \uXXXX escapes decoded, fullwidth/mathematical letters folded, Cyrillic/Greek lookalikes mapped, invisible characters removed — so respelling or line-wrapping an instruction does not hide it either.</p>
 <h2>Hash binding</h2>
@@ -36,7 +37,7 @@
 <li>Not vendor-tuned: no model judges, no per-vendor adjustments.</li>
 </ul>
 </main><footer><div class="wrap">
-<span>skillarena v0.3.1 · MIT License · Built by Bilal Junaid Jiwani</span>
+<span>skillarena v0.3.2 · MIT License · Built by Bilal Junaid Jiwani</span>
 <div class="links"><a href="index.html">Home</a><a href="docs.html">Docs</a>
 <a href="methodology.html">Methodology</a>
 <a href="https://pypi.org/project/skillarena/">PyPI</a>

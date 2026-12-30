@@ -17,6 +17,12 @@ exact line — that is the point.
 | Examples | 7 | example/code block present |
 | Body size | 10 | 50–3000 words full marks; thin or bloated bodies lose points (token cost) |
 
+Frontmatter is parsed as top-level keys plus YAML block scalars:
+a multiline `description: >` (folded) or `description: |` (literal)
+description — chomping (`-`/`+`) and indent indicators included — is
+graded on its full text, and nested mappings (e.g. `metadata:`)
+never overwrite the top-level name/description.
+
 ### Security (50)
 
 Start at 50, subtract per finding: critical −25, high −10, medium −4,

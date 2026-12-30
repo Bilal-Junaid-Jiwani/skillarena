@@ -80,6 +80,10 @@ and a fix hint. Exit codes make it a CI gate (`--fail-on high` default).
 Frontmatter, description presence and length, trigger clarity ("Use
 when…"), structure, examples, and body size/token cost — the things that
 decide whether an agent triggers your skill at the right moment.
+Multiline YAML block-scalar descriptions (`description: >` folded or
+`description: |` literal, chomping/indent indicators included) are
+parsed as the text they actually contain, so the rubric and the
+trigger check grade the real description.
 
 **Score = 50 quality + 50 security.** The formula is in the open
 ([docs/methodology.md](docs/methodology.md)); there is no hidden weighting
@@ -149,7 +153,7 @@ instructions.
 Stdlib-only core, zero runtime dependencies, Python ≥ 3.10.
 
 ```bash
-PYTHONPATH=src python3 -m unittest discover -s tests   # 44 tests
+PYTHONPATH=src python3 -m unittest discover -s tests   # 50 tests
 PYTHONPATH=src python3 -m skillarena scan examples/bad-skill
 PYTHONPATH=src python3 -m skillarena score examples/good-skill
 ```

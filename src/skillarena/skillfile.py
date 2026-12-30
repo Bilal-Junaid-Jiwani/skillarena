@@ -1,8 +1,12 @@
 """Loading a skill directory / SKILL.md and parsing its frontmatter.
 
 Stdlib only. Frontmatter parsing is a deliberately small YAML subset:
-top-level ``key: value`` pairs (quoted or bare), which is all the Agent
-Skills spec requires for name/description.
+top-level ``key: value`` pairs (quoted or bare) plus block scalars
+(``description: >`` folded and ``description: |`` literal, with
+chomping/indent indicators), which is all the Agent Skills spec
+requires for name/description. Nested mappings are not flattened into
+the top level, so a ``metadata:`` block cannot overwrite the real
+name/description.
 
 Every file under the skill root is inventoried and hashed — not just
 recognised text files — so the content hash a score binds to covers
@@ -19,6 +23,7 @@ import io
 import lzma
 import os
 import posixpath
+import re
 import stat
 import subprocess
 import tarfile
@@ -98,6 +103,104 @@ class Skill:
         return self.frontmatter.get("description", "")
 
 
+# A block-scalar header: ">" (folded) or "|" (literal), then an optional
+# chomping indicator ("-" strip / "+" keep; absent = clip) and an
+# optional indent indicator (1-9), in either order, then an optional
+# comment. Anything else after the indicator (">0", ">--", ">2x") is not
+# a block scalar and stays a plain value, so following lines are never
+# silently swallowed by a malformed header.
+_BLOCK_HEADER = re.compile(
+    r"^([>|])(?:([+-])([1-9])?|([1-9])([+-])?)?(?:\s+#.*)?$")
+
+
+def _indent_of(line: str) -> int:
+    return len(line) - len(line.lstrip(" "))
+
+
+def _block_scalar(lines: list[str], start: int, key_indent: int,
+                  style: str, chomping: str,
+                  indent_indicator: int | None) -> tuple[str, int]:
+    """Read a YAML block scalar starting at ``lines[start]``.
+
+    Returns ``(value, next_index)`` where next_index is the first line
+    after the block. Content is every following blank or more-indented
+    line; the first non-blank line dedented to the key's level (or
+    beyond) ends the block and is left for the caller to parse as the
+    next key — so ``license:`` after a folded description still parses,
+    and a ``Use when:`` line *inside* the block is description text,
+    never a bogus frontmatter key.
+
+    Before this, the parser was line-by-line: ``description: >`` scored
+    as the one-character description ">" (very short, no trigger
+    phrase) however good the real multiline description was, and the
+    quality rubric + multilingual trigger check graded a skill on text
+    its author never wrote.
+    """
+    raw: list[str] = []
+    i = start
+    while i < len(lines):
+        line = lines[i]
+        if line.strip() and _indent_of(line) <= key_indent:
+            break
+        raw.append(line)
+        i += 1
+
+    if indent_indicator is not None:
+        content_indent = key_indent + indent_indicator
+    else:
+        content_indent = next(
+            (_indent_of(line) for line in raw if line.strip()),
+            key_indent + 1)
+
+    content: list[str] = []
+    for line in raw:
+        if not line.strip():
+            content.append("")
+        elif _indent_of(line) >= content_indent:
+            # Extra indentation beyond the block indent is content
+            # (a "more-indented" line) and is preserved.
+            content.append(line[content_indent:])
+        else:
+            # Indented past the key but short of the block indent:
+            # invalid YAML, clear intent — keep the text, drop the
+            # ragged indentation, rather than losing the line.
+            content.append(line.lstrip(" "))
+
+    trailing_blanks = 0
+    while content and content[-1] == "":
+        content.pop()
+        trailing_blanks += 1
+    if not content:
+        return "", i
+
+    if style == "|":
+        value = "\n".join(content)
+    else:  # folded: single line breaks become spaces
+        parts: list[str] = []
+        for idx, line in enumerate(content):
+            if idx == 0:
+                parts.append(line)
+                continue
+            prev = content[idx - 1]
+            if line == "":
+                parts.append("\n")          # paragraph break
+            elif prev == "":
+                if all(not earlier for earlier in content[:idx]):
+                    parts.append("\n" * idx)  # leading blank lines
+                parts.append(line)
+            elif line.startswith(" ") or prev.startswith(" "):
+                parts.append("\n" + line)   # more-indented: not folded
+            else:
+                parts.append(" " + line)
+        value = "".join(parts)
+
+    if chomping == "-":                     # strip: no final newline
+        return value, i
+    if chomping == "+":                     # keep: every trailing break
+        return value + "\n" * (1 + trailing_blanks), i
+    return value + "\n", i                  # clip: exactly one
+
+
 def parse_frontmatter(text: str) -> tuple[dict[str, str], str]:
     if not text.startswith("---"):
         return {}, text
@@ -105,14 +208,39 @@ def parse_frontmatter(text: str) -> tuple[dict[str, str], str]:
     if end == -1:
         return {}, text
     block, body = text[3:end], text[end + 4:]
+    lines = block.splitlines()
+    # Top-level keys sit at the indentation of the first key line;
+    # anything more indented is a nested mapping / list / continuation
+    # and must not flatten into (or overwrite) the top level.
+    base_indent = next(
+        (_indent_of(line) for line in lines
+         if line.strip() and not line.strip().startswith("#")),
+        0)
     meta: dict[str, str] = {}
-    for line in block.splitlines():
-        line = line.strip()
-        if not line or line.startswith("#") or ":" not in line:
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        i += 1
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#") or ":" not in stripped:
             continue
-        key, _, value = line.partition(":")
-        meta[key.strip().lower()] = value.strip().strip("\"'")
-    return meta, body.lstrip("\n")
+        if stripped == "-" or stripped.startswith("- "):
+            continue  # sequence entry under a key, not a key itself
+        if _indent_of(line) != base_indent:
+            continue
+        key, _, value = stripped.partition(":")
+        key = key.strip().lower()
+        value = value.strip()
+        header = _BLOCK_HEADER.match(value)
+        if header is None:
+            meta[key] = value.strip("\"'")
+            continue
+        chomping = header.group(2) or header.group(5) or ""
+        digit = header.group(3) or header.group(4)
+        meta[key], i = _block_scalar(
+            lines, i, _indent_of(line), header.group(1), chomping,
+            int(digit) if digit else None)
+    return meta, body.lstrip("\r\n")
 
 
 def _opaque_format(path: Path, head: bytes) -> str | None:

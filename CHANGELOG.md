@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.3.2] - 2026-12-30
+
+Frontmatter block-scalar parsing fix. The frontmatter parser was
+line-by-line, so a multiline YAML description — `description: >`
+(folded) or `description: |` (literal), the form many skill authors
+write — scored as the one-character description `">"` or `"|"`: very
+short, no trigger phrase, no script/keywords for the multilingual
+trigger check, however good the real description was. A colon inside
+the block (`Use when: …`) also became a bogus frontmatter key.
+
+- Block scalars are now parsed properly for any top-level key:
+  folded (`>`, single breaks fold to spaces, blank lines are
+  paragraph breaks, more-indented lines are not folded) and literal
+  (`|`, line breaks preserved), including chomping indicators
+  (`-` strip / `+` keep, default clip) and indent indicators
+  (`>2`, `|2-`, …) in either order, plus a trailing comment.
+  Keys after the block still parse; a malformed header (`>0`) stays
+  a plain value and never swallows the keys after it.
+- Nested mappings and lists no longer flatten into the top level:
+  a `metadata:` block cannot overwrite the real `name`/`description`.
+- Score impact, honestly: the content hash is unchanged, so existing
+  score records still verify FRESH — but a skill with a block-scalar
+  description will now earn the quality/trigger points its text
+  always deserved on rescore. Re-score to refresh.
+- 6 new tests (50 total), inert fixtures only. README, methodology
+  docs, and the website updated in the same commit.
+
 ## [0.3.1] - 2026-12-29
 
 Respelling scan evasion fix. The rules were ASCII regexes applied line
