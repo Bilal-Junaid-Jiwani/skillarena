@@ -41,7 +41,9 @@ code from a stranger, because it is.
    unscanned (7z/rar, corrupt, over the size caps) is unreviewed code —
    treat it as a red flag, not as clean. Respelling does not hide an
    instruction either: wrapped lines, fullwidth/lookalike letters,
-   HTML entities and escapes are normalised before the rules run.
+   HTML entities and escapes are normalised before the rules run, and
+   one stray NUL or invalid byte no longer makes a mostly-text file
+   look binary and skip the scan.
 
 ## Rules
 

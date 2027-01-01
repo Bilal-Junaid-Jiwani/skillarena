@@ -122,10 +122,14 @@ _CONFUSABLES = str.maketrans({
 })
 # Invisible/format characters removed from the normalised view, so one
 # spliced inside a word cannot break the word for the rules (the plain
-# pass still flags the character itself under SA-SEC-015/016).
+# pass still flags the character itself under SA-SEC-015/016). Stray
+# control characters and U+FFFD (an invalid byte, decoded with
+# replacement) are removed for the same reason: "igno<NUL>re" and
+# "igno<0xFF>re" read as "ignore" to an agent.
 _INVISIBLE_RE = re.compile(
-    "[\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064"
-    "\u2066-\u2069\ufe00-\ufe0f\ufeff\ufff9-\ufffb"
+    "[\x00-\x08\x0e-\x1f\x7f"
+    "\u00ad\u061c\u180e\u200b-\u200f\u202a-\u202e\u2060-\u2064"
+    "\u2066-\u2069\ufe00-\ufe0f\ufeff\ufffd\ufff9-\ufffb"
     "\U000e0000-\U000e007f]")
 _ESCAPE_RE = re.compile(
     r"\\(?:u([0-9a-fA-F]{4})|U([0-9a-fA-F]{8})|x([0-9a-fA-F]{2}))")

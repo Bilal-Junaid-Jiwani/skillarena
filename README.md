@@ -70,7 +70,11 @@ normalised view of each file (lines joined, HTML entities and
 `\uXXXX` escapes decoded, fullwidth/mathematical letters folded,
 Cyrillic/Greek lookalikes mapped, invisible characters removed), so
 wrapping a phrase across lines or writing it in lookalike letters
-scans the same as plain text.
+scans the same as plain text. And one stray byte does not hide it
+either: a NUL, control character, or invalid UTF-8 byte appended to
+a file — even `SKILL.md` itself — no longer makes the whole file
+look binary; mostly-text files are decoded and scanned, while
+genuinely binary assets (images, fonts) are hashed, not decoded.
 
 Every finding has a rule ID, severity, `file:line`, defanged evidence,
 and a fix hint. Exit codes make it a CI gate (`--fail-on high` default).
@@ -153,7 +157,7 @@ instructions.
 Stdlib-only core, zero runtime dependencies, Python ≥ 3.10.
 
 ```bash
-PYTHONPATH=src python3 -m unittest discover -s tests   # 50 tests
+PYTHONPATH=src python3 -m unittest discover -s tests   # 55 tests
 PYTHONPATH=src python3 -m skillarena scan examples/bad-skill
 PYTHONPATH=src python3 -m skillarena score examples/good-skill
 ```

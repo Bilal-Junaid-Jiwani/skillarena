@@ -39,8 +39,13 @@ normalised view of each file — lines joined, HTML entities and
 letters folded, Cyrillic/Greek lookalikes mapped to Latin, invisible
 characters removed — so respelling or line-wrapping an instruction
 does not hide it either; findings still point at the original line
-and quote the original text, and plain matches are not double-counted. Binary assets such as
-images are hashed, not decoded.
+and quote the original text, and plain matches are not double-counted.
+A stray NUL, control character, or invalid UTF-8 byte does not hide
+a file either: mostly-text files (including `SKILL.md` itself and
+extensionless or unknown-suffix files with a Latin-1 byte) are
+decoded and scanned, and an over-cap mostly-text file is flagged
+unscanned (`SA-SEC-018`). Binary assets such as images are hashed,
+not decoded.
 
 ## Hash binding
 

@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "skillarena"
-version = "0.3.2"
+version = "0.3.3"
 description = "Verified, commit-pinned trust scores for AI agent skills — security scan, quality rubric, stale-aware badge, multilingual trigger tests, ablation evals."
 readme = "README.md"
 license = { text = "MIT" }

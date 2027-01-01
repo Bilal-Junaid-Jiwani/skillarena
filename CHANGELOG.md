@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.3.3] - 2027-01-01
+
+Stray-byte scan evasion fix. One bad byte made a whole file look
+binary to the scanner: the same instructions that scanned **BLOCK**
+as plain text scanned **ALLOW** with a single NUL appended — even
+inside `SKILL.md` itself — and likewise with one invalid UTF-8 byte
+(for example a Latin-1 `é`) in an extensionless or unknown-suffix
+file, which failed strict UTF-8 decoding. A stray byte was a complete
+bypass of all 19 rules, exactly like re-encoding, zipping, or
+respelling a payload was before.
+
+- Mostly-text files are now decoded and scanned regardless of stray
+  NUL/control/invalid bytes: known text suffixes always, other files
+  when the decoded text is overwhelmingly printable (≤10% bad
+  characters). Archive members get the same pass. Genuinely binary
+  assets (images, fonts) are still hashed, not decoded, and clean
+  Latin-1 prose with a stray byte still scans **ALLOW**.
+- A stray control/replacement byte spliced inside a word
+  (`igno<NUL>re`) is removed in the normalised view, so it cannot
+  break the word for the rules.
+- An over-cap mostly-text file whose head carries a stray byte is
+  now flagged `SA-SEC-018` (unscanned) instead of passing silently.
+- Score impact, honestly: the content hash is unchanged, so existing
+  score records still verify FRESH — but a skill hiding findings
+  behind a stray byte will now score lower on rescore. Re-score to
+  refresh.
+- 5 new tests (55 total), inert fixtures only. README, methodology
+  docs, and the website updated in the same commit.
+
 ## [0.3.2] - 2026-12-30
 
 Frontmatter block-scalar parsing fix. The frontmatter parser was

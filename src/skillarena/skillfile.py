@@ -311,6 +311,25 @@ def _wide_encoding(raw: bytes) -> str | None:
     return None
 
 
+def _mostly_text(text: str) -> bool:
+    """True when decoded text is overwhelmingly printable.
+
+    A stray NUL, control character, or invalid UTF-8 byte (shown as
+    U+FFFD) is a blemish, not a binary format: before 0.3.3 a single
+    such byte made a whole file look binary to the scanner, so the
+    same instructions that scanned BLOCK as plain text scanned ALLOW
+    with one NUL appended — even inside SKILL.md itself, and likewise
+    for a Latin-1 byte in an extensionless or unknown-suffix file,
+    which failed strict UTF-8 decoding. Genuinely binary assets
+    (images, fonts) are far over the threshold and stay undecoded.
+    """
+    if not text:
+        return True
+    bad = sum(1 for c in text
+              if c == "\ufffd" or (not c.isprintable() and c not in "\r\n\t"))
+    return bad / len(text) <= 0.10
+
+
 def _decode_text(raw: bytes, suffix: str) -> str | None:
     """Decode file bytes for scanning, or None if not (recognised) text."""
     for bom, encoding in _WIDE_BOMS:
@@ -318,21 +337,25 @@ def _decode_text(raw: bytes, suffix: str) -> str | None:
             return raw.decode(encoding, errors="replace")
     if b"\x00" in raw[:8192]:
         encoding = _wide_encoding(raw)
-        return raw.decode(encoding, errors="replace") if encoding else None
-    if suffix in TEXT_SUFFIXES:
-        return raw.decode("utf-8", errors="replace")
-    try:
-        return raw.decode("utf-8")
-    except UnicodeDecodeError:
-        return None
+        if encoding:
+            return raw.decode(encoding, errors="replace")
+        # Not wide text — but a stray NUL no longer ends the matter;
+        # fall through and let the mostly-text check decide.
+    text = raw.decode("utf-8", errors="replace")
+    if suffix in TEXT_SUFFIXES or _mostly_text(text):
+        return text
+    return None
 
 
-def _text_like_head(head: bytes) -> bool:
+def _text_like_head(head: bytes, suffix: str = "") -> bool:
     """True when an over-cap file's head looks like text (incl. wide
-    encodings), so it is flagged unscanned instead of passed silently."""
+    encodings and stray-byte blemishes), so it is flagged unscanned
+    instead of passed silently."""
     if any(head.startswith(bom) for bom, _ in _WIDE_BOMS):
         return True
-    return b"\x00" not in head or _wide_encoding(head) is not None
+    if _wide_encoding(head) is not None or suffix in TEXT_SUFFIXES:
+        return True
+    return _mostly_text(head.decode("utf-8", errors="replace"))
 
 
 # Archives were the same class of bypass as wide encodings: the file was
@@ -445,7 +468,7 @@ def _process_oversized_member(display: str, name: str, size: int,
     opaque = _opaque_format(Path(name), head)
     if opaque is not None:
         nested.append(FileDigest(display, "", size, opaque=opaque))
-    elif _text_like_head(head):
+    elif _text_like_head(head, Path(name).suffix.lower()):
         _flag_unscanned(nested, display, size,
                         "member over the scan cap — contents hashed but "
                         "not scanned")
@@ -662,7 +685,8 @@ def _digest_file(path: Path, relpath: str) -> tuple[
             opaque = None
             _scan_archive(raw, kind, relpath, path.name, 1,
                           extra_files, nested, _ArchiveBudget())
-    elif not keep and opaque is None and _text_like_head(head):
+    elif not keep and opaque is None and \
+            _text_like_head(head, path.suffix.lower()):
         # Text-like but over the scan cap: hashed, yet never rule-checked.
         unscanned = True
     return (FileDigest(relpath, h.hexdigest(), size, mode=mode,
