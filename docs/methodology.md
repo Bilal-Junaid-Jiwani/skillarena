@@ -45,15 +45,24 @@ a file either: mostly-text files (including `SKILL.md` itself and
 extensionless or unknown-suffix files with a Latin-1 byte) are
 decoded and scanned, and an over-cap mostly-text file is flagged
 unscanned (`SA-SEC-018`). Binary assets such as images are hashed,
-not decoded.
+not decoded. Dependency and cache directories are not a hiding place
+either: `node_modules/`, `.venv/`, `venv/`, and `__pycache__/` are
+hashed and their text files scanned like any other skill content
+(compiled `.pyc`/native binaries there flag `SA-SEC-017`). Total
+scanned text is capped at 10,000 files / 25 MB (shallowest first, so
+the skill's own instructions claim the budget before a vendored tree);
+text past the cap flags `SA-SEC-018` instead of passing silently.
+Hashing itself is uncapped and streaming.
 
 ## Hash binding
 
 The score record (`.skillarena.json`) stores a SHA-256 content hash over
 every file in the skill — text, binaries, extensionless scripts,
-oversized files, symlink targets, and file modes (path + per-file
+oversized files, vendored `node_modules/`/`.venv/`/`venv/`/
+`__pycache__/` trees, symlink targets, and file modes (path + per-file
 digest, order-stable) — plus the git HEAD when the skill lives in a
-repo. Scores recorded by 0.1.0 therefore verify as STALE under 0.2.0
+repo. Only `.git` metadata (not installed content; it changes on any
+git operation) and the score record are excluded. Scores recorded by 0.1.0 therefore verify as STALE under 0.2.0
 and must be re-scored; that is the safe direction. The record itself is
 excluded from both the hash and the scan — it quotes finding evidence,
 so scanning it would re-trigger its own findings — which makes scoring

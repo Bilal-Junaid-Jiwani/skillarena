@@ -21,7 +21,9 @@ audit of what got installed.
 
 Skill Arena binds the score to the exact code: every score carries a
 content hash over **every file** in the skill — binaries, extensionless
-scripts, and oversized files included — plus git HEAD when available,
+scripts, oversized files, and vendored `node_modules/`, `.venv/`,
+`venv/`, `__pycache__/` trees included; only `.git` metadata and the
+score record itself are excluded — plus git HEAD when available,
 and the badge turns **stale** the moment any of it changes. Open methodology, deterministic scoring, no
 vendor in the loop — the same skill scores the same on every machine,
 whether you run Claude Code, Codex, Cursor, or Gemini CLI.
@@ -75,6 +77,17 @@ either: a NUL, control character, or invalid UTF-8 byte appended to
 a file — even `SKILL.md` itself — no longer makes the whole file
 look binary; mostly-text files are decoded and scanned, while
 genuinely binary assets (images, fonts) are hashed, not decoded.
+Neither does hiding it in a dependency or cache directory:
+`node_modules/`, `.venv/`, `venv/`, and `__pycache__/` are hashed and
+their text files scanned like any other skill content (compiled
+`.pyc`/native binaries there flag as opaque payloads), so changing a
+file inside one turns a score STALE. Hashing is uncapped; total
+scanned text is capped (10,000 files / 25 MB, shallowest first) so a
+huge vendored tree cannot make the scanner the denial of service —
+text past the cap flags `SA-SEC-018` (REVIEW), never a silent ALLOW.
+Shipping a clean skill still scans ALLOW; shipping your whole
+`node_modules` or `.venv` will usually earn findings from the vendored
+code itself, which is the honest answer — don't ship them.
 
 Every finding has a rule ID, severity, `file:line`, defanged evidence,
 and a fix hint. Exit codes make it a CI gate (`--fail-on high` default).
@@ -157,7 +170,7 @@ instructions.
 Stdlib-only core, zero runtime dependencies, Python ≥ 3.10.
 
 ```bash
-PYTHONPATH=src python3 -m unittest discover -s tests   # 55 tests
+PYTHONPATH=src python3 -m unittest discover -s tests   # 61 tests
 PYTHONPATH=src python3 -m skillarena scan examples/bad-skill
 PYTHONPATH=src python3 -m skillarena score examples/good-skill
 ```

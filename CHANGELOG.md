@@ -1,5 +1,37 @@
 # Changelog
 
+## [0.3.4] - 2027-01-02
+
+Skipped-directory bypass fix. `node_modules/`, `.venv/`, `venv/`, and
+`__pycache__/` were skipped from both the content hash and the scan, so
+a payload hidden inside one scanned **ALLOW** — and changing it after
+scoring stayed **FRESH** — despite the "every file" claim. Hiding a
+file in a dependency or cache directory was a complete bypass, exactly
+like re-encoding, zipping, respelling, or stray-byte tricks before it.
+
+- Those directories are now inventoried, hashed, and scanned like any
+  other skill content: text files inside them run through all 19
+  rules, compiled `.pyc`/native binaries flag `SA-SEC-017`, and any
+  change inside one turns a score **STALE**. A clean vendored tree
+  still scans **ALLOW**.
+- Hashing is streaming and uncapped — every file always counts. Total
+  scanned text is capped at 10,000 files / 25 MB (shallowest first, so
+  the skill's own instructions claim the budget before a vendored
+  tree) so a huge `node_modules`/`.venv` cannot make the scanner the
+  denial of service; text past the cap flags `SA-SEC-018` (**REVIEW**),
+  never a silent ALLOW. Unreadable directories and special files
+  (FIFO/socket/device) also flag unscanned instead of being ignored.
+- The one remaining exclusion is now stated honestly everywhere:
+  `.git` metadata (not installed skill content; it changes on any git
+  operation) and the score record itself.
+- Score impact, honestly: skills with vendored/cache directories will
+  verify **STALE** against scores recorded by ≤0.3.3 (the hash now
+  covers those files) and may score lower on rescore if the vendored
+  code trips rules. Re-score to refresh; don't ship `node_modules` or
+  `.venv` inside a skill.
+- 6 new tests (61 total), inert fixtures only. README, methodology
+  docs, and the website updated in the same commit.
+
 ## [0.3.3] - 2027-01-01
 
 Stray-byte scan evasion fix. One bad byte made a whole file look

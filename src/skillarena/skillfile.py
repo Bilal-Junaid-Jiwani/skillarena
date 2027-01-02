@@ -10,9 +10,14 @@ name/description.
 
 Every file under the skill root is inventoried and hashed — not just
 recognised text files — so the content hash a score binds to covers
-extensionless scripts, binaries, and oversized files too. Symlinks are
-recorded but never followed: a link must not smuggle unscanned content
-from outside the skill into what gets installed.
+extensionless scripts, binaries, and oversized files too. That includes
+``node_modules/``, ``.venv/``, ``venv/``, and ``__pycache__/``: before
+0.3.4 those directories were skipped entirely, so a payload hidden in
+one scanned ALLOW and stayed FRESH after scoring. The only directory
+excluded is ``.git/`` — version-control metadata, not installed skill
+content, which changes on any git operation — plus the score record
+itself. Symlinks are recorded but never followed: a link must not
+smuggle unscanned content from outside the skill into what installs.
 """
 from __future__ import annotations
 
@@ -28,13 +33,26 @@ import stat
 import subprocess
 import tarfile
 import zipfile
+from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
 
 TEXT_SUFFIXES = {".md", ".txt", ".py", ".js", ".ts", ".sh", ".json", ".yaml",
                  ".yml", ".toml", ".cfg", ".ini", ".ps1", ".bat", ".rb", ".pl"}
-SKIP_DIRS = {".git", "__pycache__", "node_modules", ".venv", "venv"}
+# Only VCS metadata is excluded (see module docstring). Dependency and
+# cache directories are skill content if they ship inside the skill:
+# they are hashed like everything else and their text files scanned.
+SKIP_DIRS = {".git"}
 MAX_FILE_BYTES = 1_000_000
+# Total decoded text retained for scanning, across the whole skill.
+# Hashing is streaming and uncapped — every file always counts toward
+# the content hash — but a vendored node_modules/.venv can hold
+# hundreds of MB of text, and retaining/scanning all of it would make
+# the scanner the denial of service. Files are taken shallowest-first
+# (root instructions before vendored trees); text past the cap is
+# flagged unscanned (SA-SEC-018), never silently ALLOW.
+MAX_SCAN_TOTAL_BYTES = 25_000_000
+MAX_SCAN_FILES = 10_000
 SCORE_FILE = ".skillarena.json"
 # Archive members are scanned in memory (never extracted to disk, never
 # executed) under hard caps, so a zip bomb cannot turn the scanner into
@@ -89,9 +107,10 @@ class Skill:
     body: str = ""
     files: list[SkillFile] = field(default_factory=list)
     inventory: list[FileDigest] = field(default_factory=list)
-    # Archive members that are opaque / unscanned / escaping symlinks.
-    # Kept out of ``inventory`` so the content hash (which already covers
-    # the archive file itself, byte for byte) does not change.
+    # Archive members that are opaque / unscanned / escaping symlinks,
+    # plus whole-skill scan-budget / unreadable-directory flags. Kept
+    # out of ``inventory`` so the content hash (which already covers
+    # the underlying files byte for byte) does not change.
     nested: list[FileDigest] = field(default_factory=list)
 
     @property
@@ -695,40 +714,96 @@ def _digest_file(path: Path, relpath: str) -> tuple[
             text, extra_files, nested)
 
 
-def _walk(root: Path, directory: Path,
+class _ScanBudget:
+    """Caps total decoded text retained for scanning (see constants).
+
+    Overflow is counted, not silently dropped: load_skill turns it into
+    one SA-SEC-018 flag naming the first unscanned file, so a skill
+    too large to scan fully verdicts REVIEW, never ALLOW.
+    """
+
+    def __init__(self) -> None:
+        self.files = 0
+        self.bytes = 0
+        self.overflow_files = 0
+        self.first_overflow: str | None = None
+
+    def take(self, relpath: str, text: str) -> bool:
+        size = len(text.encode("utf-8", "replace"))
+        if self.files >= MAX_SCAN_FILES or \
+                self.bytes + size > MAX_SCAN_TOTAL_BYTES:
+            self.overflow_files += 1
+            if self.first_overflow is None:
+                self.first_overflow = relpath
+            return False
+        self.files += 1
+        self.bytes += size
+        return True
+
+
+def _walk(root: Path,
           files: list[SkillFile], inventory: list[FileDigest],
-          nested: list[FileDigest]) -> None:
-    try:
-        entries = sorted(os.scandir(directory), key=lambda e: e.name)
-    except OSError:
-        return
-    for entry in entries:
-        path = Path(entry.path)
-        relpath = str(path.relative_to(root))
-        if entry.is_symlink():
-            target = os.readlink(path)
-            resolved = path.resolve()
-            escapes = root not in resolved.parents and resolved != root
-            inventory.append(FileDigest(
-                relpath,
-                hashlib.sha256(target.encode("utf-8", "replace")).hexdigest(),
-                len(target), kind="symlink", escapes_root=escapes))
-        elif entry.is_dir(follow_symlinks=False):
-            if entry.name not in SKIP_DIRS:
-                _walk(root, path, files, inventory, nested)
-        elif entry.is_file(follow_symlinks=False):
-            digest, text, extra_files, extra_nested = \
-                _digest_file(path, relpath)
-            if relpath != SCORE_FILE:
-                inventory.append(digest)
-                if text is not None:
-                    files.append(SkillFile(relpath, text))
-                files.extend(extra_files)
-                nested.extend(extra_nested)
-            # The score record is excluded from the hash AND the scan:
-            # it quotes finding evidence verbatim, so scanning it would
-            # re-trigger its own findings and writing a score would
-            # change the score (61 -> 46 on a two-finding skill).
+          nested: list[FileDigest]) -> _ScanBudget:
+    """Inventory every file under root, shallowest first.
+
+    Breadth-first so the skill's own instructions claim the scan
+    budget before a vendored node_modules/.venv tree can exhaust it.
+    No directory is skipped except .git (VCS metadata): dependency
+    and cache directories ship inside the skill, so they are hashed
+    and scanned like any other content.
+    """
+    budget = _ScanBudget()
+    queue = deque([root])
+    while queue:
+        directory = queue.popleft()
+        try:
+            entries = sorted(os.scandir(directory), key=lambda e: e.name)
+        except OSError:
+            relpath = str(directory.relative_to(root)) or "."
+            nested.append(FileDigest(
+                relpath, "", 0, unscanned=True,
+                unscanned_reason="directory unreadable — contents not "
+                                 "hashed or scanned"))
+            continue
+        for entry in entries:
+            path = Path(entry.path)
+            relpath = str(path.relative_to(root))
+            if entry.is_symlink():
+                target = os.readlink(path)
+                resolved = path.resolve()
+                escapes = root not in resolved.parents and resolved != root
+                inventory.append(FileDigest(
+                    relpath,
+                    hashlib.sha256(
+                        target.encode("utf-8", "replace")).hexdigest(),
+                    len(target), kind="symlink", escapes_root=escapes))
+            elif entry.is_dir(follow_symlinks=False):
+                if entry.name not in SKIP_DIRS:
+                    queue.append(path)
+            elif entry.is_file(follow_symlinks=False):
+                digest, text, extra_files, extra_nested = \
+                    _digest_file(path, relpath)
+                if relpath != SCORE_FILE:
+                    inventory.append(digest)
+                    if text is not None and budget.take(relpath, text):
+                        files.append(SkillFile(relpath, text))
+                    for extra in extra_files:
+                        if budget.take(extra.relpath, extra.text):
+                            files.append(extra)
+                    nested.extend(extra_nested)
+                # The score record is excluded from the hash AND the
+                # scan: it quotes finding evidence verbatim, so
+                # scanning it would re-trigger its own findings and
+                # writing a score would change the score (61 -> 46 on
+                # a two-finding skill).
+            else:
+                # FIFO/socket/device: cannot be hashed or scanned, and
+                # reading one could block forever. Flag, never ignore.
+                nested.append(FileDigest(
+                    relpath, "", 0, unscanned=True,
+                    unscanned_reason="special file (not a regular file) "
+                                     "— not hashed or scanned"))
+    return budget
 
 
 def load_skill(path: str | Path) -> Skill:
@@ -746,7 +821,17 @@ def load_skill(path: str | Path) -> Skill:
     files: list[SkillFile] = []
     inventory: list[FileDigest] = []
     nested: list[FileDigest] = []
-    _walk(root, root, files, inventory, nested)
+    budget = _walk(root, files, inventory, nested)
+    if budget.overflow_files:
+        nested.append(FileDigest(
+            budget.first_overflow or ".", "", 0, unscanned=True,
+            unscanned_reason=(
+                f"scan budget exceeded ({MAX_SCAN_FILES} files / "
+                f"{MAX_SCAN_TOTAL_BYTES} bytes of text): "
+                f"{budget.overflow_files} text file(s) hashed but not "
+                "scanned, starting here — shrink the skill (vendored "
+                "node_modules/.venv trees are the usual cause) so "
+                "every instruction can be scanned")))
     meta, body = {}, ""
     if skill_md is not None and skill_md.exists():
         raw = skill_md.read_bytes()
@@ -761,8 +846,9 @@ def load_skill(path: str | Path) -> Skill:
 
 def content_hash(skill: Skill) -> str:
     """SHA-256 over every file in the skill (path, kind, mode, size, and
-    per-file digest), order-stable. The score record itself is excluded
-    so it cannot invalidate its own score."""
+    per-file digest), order-stable — node_modules/.venv/venv/
+    __pycache__ included. Only .git metadata and the score record are
+    excluded, so neither can invalidate (or launder) a score."""
     h = hashlib.sha256()
     if skill.inventory:
         for d in sorted(skill.inventory, key=lambda d: d.relpath):
